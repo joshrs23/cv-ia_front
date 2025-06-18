@@ -1,0 +1,173 @@
+<script setup lang="ts">
+import { v4 as uuid } from 'uuid';
+
+const { $config } = useNuxtApp();
+
+/* ─── Reactive profile ───────────────────────────────────── */
+const profile = reactive<any>({
+  linkedin:'', github:'', phone:'', location:'',
+  about:'', skills:[],
+  languages:[],            
+  awards:[], projects:[],
+  experiences:[], educations:[]
+});
+
+/* ─── Token + carga ──────────────────────────────────────── */
+let token:string|null = null;
+
+onMounted(async () => {
+  if (!process.client) return;
+  token = localStorage.getItem('token');
+  if (!token) return navigateTo('/login');
+
+  const res:any = await $fetch(`${$config.public.apiBase}/users/me`, {
+    headers:{ Authorization:`Bearer ${token}` }
+  });
+
+  if (res.success) Object.assign(profile, res.user);
+  else navigateTo('/login');
+});
+
+/* ─── Helpers add/remove ─────────────────────────────────── */
+const addExp = () => profile.experiences.push({
+  _id:uuid(), title:'', company:'', startDate:'', endDate:'',
+  description:'', location:'', modality:'On-site', isCurrent:false
+});
+const addEdu    = () => profile.educations.push({ _id:uuid(), school:'', degree:'', year:'' });
+const addSkill  = (s:string)=>{ if(s) profile.skills.push(s); };
+const addLang   = () => profile.languages.push({ _id:uuid(), name:'', level:'B1' });
+const addAward  = () => profile.awards.push({ _id:uuid(), title:'', issuer:'', date:'', details:'' });
+const addProject= () => profile.projects.push({ _id:uuid(), name:'', description:'', technologies:'', date:'' });
+
+/* ─── Guardar perfil ─────────────────────────────────────── */
+const save = async () => {
+  if (!token) return;
+  await $fetch(`${$config.public.apiBase}/users/update`, {
+    method:'POST',
+    body:profile,
+    headers:{ Authorization:`Bearer ${token}` }
+  });
+  navigateTo('/dashboard');
+};
+
+/* ─── Import & upload CV ─────────────────────────────────── */
+const importText = async () => {
+  if (!token) return;
+  const txt = prompt('Paste your LinkedIn text:');
+  if (!txt) return;
+  await $fetch(`${$config.public.apiBase}/users/import`, {
+    method:'POST',
+    body:{ linkedinText:txt },
+    headers:{ Authorization:`Bearer ${token}` }
+  });
+  location.reload();
+};
+
+const uploadPdf = async (e:Event)=>{
+  const file = (e.target as HTMLInputElement).files?.[0];
+  if (!file || !token) return;
+  const fd = new FormData(); fd.append('cv', file);
+  await $fetch(`${$config.public.apiBase}/users/upload-cv`, {
+    method:'POST',
+    body:fd,
+    headers:{ Authorization:`Bearer ${token}` }
+  });
+  alert('PDF uploaded');
+};
+</script>
+
+<template>
+  <div class="max-w-3xl mx-auto">
+    <h1 class="text-2xl font-bold mb-4">Complete your profile</h1>
+
+    <!-- Basic contact -->
+    <input v-model="profile.linkedin" placeholder="LinkedIn URL" class="input"/>
+    <input v-model="profile.github"   placeholder="GitHub URL"   class="input"/>
+    <input v-model="profile.phone"    placeholder="Phone"        class="input"/>
+    <input v-model="profile.location" placeholder="City, State (e.g., Montreal, QC)" class="input"/>
+    <textarea v-model="profile.about" placeholder="Professional Summary" class="textarea h-28"/>
+
+    <!-- Skills -->
+    <h3 class="section">Skills</h3>
+    <input @keyup.enter="addSkill(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value='';"
+           placeholder="Press enter to add skill" class="input"/>
+    <span v-for="s in profile.skills" :key="s" class="tag">{{ s }}</span>
+
+    <!-- Languages -->
+    <h3 class="section">Languages</h3>
+    <div v-for="(lang,i) in profile.languages" :key="lang._id" class="lang-row">
+      <input v-model="lang.name" placeholder="Language" class="input w-1/2"/>
+      <select v-model="lang.level" class="input w-1/2">
+        <option v-for="l in ['A1','A2','B1','B2','C1','C2','Native']" :key="l">{{ l }}</option>
+      </select>
+    </div>
+    <button @click="addLang" class="btn mb-4">Add Language</button>
+
+    <!-- Experience -->
+    <h3 class="section">Experience</h3>
+    <div v-for="exp in profile.experiences" :key="exp._id" class="card">
+      <input v-model="exp.title"   placeholder="Title"    class="input"/>
+      <input v-model="exp.company" placeholder="Company"  class="input"/>
+      <input v-model="exp.location" placeholder="Location (city / remote)" class="input"/>
+      <select v-model="exp.modality" class="input">
+        <option>On-site</option><option>Remote</option><option>Hybrid</option>
+      </select>
+      <label class="flex items-center gap-2">
+        <input type="checkbox" v-model="exp.isCurrent"> Currently working
+      </label>
+      <input v-model="exp.startDate" type="date" class="input"/>
+      <input v-if="!exp.isCurrent" v-model="exp.endDate" type="date" class="input"/>
+      <textarea v-model="exp.description" placeholder="Description" class="textarea"/>
+    </div>
+    <button @click="addExp" class="btn mb-4">Add Experience</button>
+
+    <!-- Education -->
+    <h3 class="section">Education</h3>
+    <div v-for="edu in profile.educations" :key="edu._id" class="card">
+      <input v-model="edu.school" placeholder="School" class="input"/>
+      <input v-model="edu.degree" placeholder="Degree" class="input"/>
+      <input v-model="edu.year"   placeholder="Year"   class="input"/>
+      <input v-model="edu.location" placeholder="City, Country (e.g. Montreal, Canada)" class="input"/>
+    </div>
+    <button @click="addEdu" class="btn mb-4">Add Education</button>
+
+    <!-- Awards -->
+    <h3 class="section">Awards</h3>
+    <div v-for="aw in profile.awards" :key="aw._id" class="card">
+      <input v-model="aw.title"  placeholder="Title"  class="input"/>
+      <input v-model="aw.issuer" placeholder="Issuer" class="input"/>
+      <input v-model="aw.date"   type="date"          class="input"/>
+      <textarea v-model="aw.details" placeholder="Details" class="textarea"/>
+    </div>
+    <button @click="addAward" class="btn mb-4">Add Award</button>
+
+    <!-- Projects -->
+    <h3 class="section">Projects</h3>
+    <div v-for="pr in profile.projects" :key="pr._id" class="card">
+      <input v-model="pr.name"  placeholder="Project title" class="input"/>
+      <input v-model="pr.date"  type="date" class="input"/>
+      <input v-model="pr.technologies" placeholder="Technologies (comma separated)" class="input"/>
+      <textarea v-model="pr.description" placeholder="Description" class="textarea"/>
+    </div>
+    <button @click="addProject" class="btn mb-4">Add Project</button>
+
+    <!-- Import / CV -->
+    <div class="my-4">
+      <button @click="importText" class="btn">Import LinkedIn Text</button>
+      <input type="file" accept="application/pdf" @change="uploadPdf" class="ml-2"/>
+    </div>
+
+    <button @click="save" class="btn">Save Profile</button>
+  </div>
+</template>
+
+<style scoped>
+.input{display:block;width:100%;margin-bottom:.5rem;padding:.5rem;border:1px solid #ccc;border-radius:4px}
+.textarea{width:100%;margin-bottom:.5rem;padding:.5rem;border:1px solid #ccc;border-radius:4px}
+.btn{background:#007bff;color:#fff;padding:.5rem 1rem;border:none;border-radius:4px;transition:background .2s}
+.btn:hover{background:#0069d9}
+.tag{background:#cce5ff;padding:.3rem .6rem;margin:.2rem;border-radius:.3rem;display:inline-block}
+.card{border:1px solid #ccc;padding:1rem;margin:.5rem 0;border-radius:4px}
+.section{font-weight:600;margin-top:1.2rem}
+.lang-row{display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem}
+</style>
