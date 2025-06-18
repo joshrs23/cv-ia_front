@@ -7,7 +7,7 @@ const { $config } = useNuxtApp();
 const profile = reactive<any>({
   linkedin:'', github:'', phone:'', location:'',
   about:'', skills:[],
-  languages:[],            
+  languages:[],
   awards:[], projects:[],
   experiences:[], educations:[]
 });
@@ -24,20 +24,46 @@ onMounted(async () => {
     headers:{ Authorization:`Bearer ${token}` }
   });
 
-  if (res.success) Object.assign(profile, res.user);
-  else navigateTo('/login');
+  if (res.success) {
+
+    Object.assign(profile, res.user);
+    profile.experiences.forEach((exp:any) => {
+    if (exp.startDate) exp.startDate = exp.startDate.slice(0, 10);
+    if (exp.endDate)   exp.endDate   = exp.endDate.slice(0, 10);
+    });
+    profile.educations.forEach((edu:any) => {
+      if (edu.year && edu.year.length > 4) edu.year = edu.year.slice(0, 4);
+    });
+    profile.awards.forEach((aw:any) => {
+      if (aw.date) aw.date = aw.date.slice(0, 10);
+    });
+    profile.projects.forEach((pr:any) => {
+      if (pr.date) pr.date = pr.date.slice(0, 10);
+    });
+  }
+  else{
+    navigateTo('/login');
+  } 
 });
 
-/* ─── Helpers add/remove ─────────────────────────────────── */
-const addExp = () => profile.experiences.push({
+/* ─── Helpers add ────────────────────────────────────────── */
+const addSkill   = (s:string)=>{ if(s) profile.skills.push(s); };
+const addLang    = () => profile.languages .push({ _id:uuid(), name:'', level:'B1' });
+const addExp     = () => profile.experiences.push({
   _id:uuid(), title:'', company:'', startDate:'', endDate:'',
   description:'', location:'', modality:'On-site', isCurrent:false
 });
-const addEdu    = () => profile.educations.push({ _id:uuid(), school:'', degree:'', year:'' });
-const addSkill  = (s:string)=>{ if(s) profile.skills.push(s); };
-const addLang   = () => profile.languages.push({ _id:uuid(), name:'', level:'B1' });
-const addAward  = () => profile.awards.push({ _id:uuid(), title:'', issuer:'', date:'', details:'' });
-const addProject= () => profile.projects.push({ _id:uuid(), name:'', description:'', technologies:'', date:'' });
+const addEdu     = () => profile.educations .push({ _id:uuid(), school:'', degree:'', year:'', location:'' });
+const addAward   = () => profile.awards      .push({ _id:uuid(), title:'', issuer:'', date:'', details:'' });
+const addProject = () => profile.projects    .push({ _id:uuid(), name:'', description:'', technologies:'', date:'' });
+
+/* ─── Helpers remove ─────────────────────────────────────── */
+const removeSkill   = (i:number)=> profile.skills.splice(i,1);
+const removeLang    = (i:number)=> profile.languages.splice(i,1);
+const removeExp     = (i:number)=> profile.experiences.splice(i,1);
+const removeEdu     = (i:number)=> profile.educations.splice(i,1);
+const removeAward   = (i:number)=> profile.awards.splice(i,1);
+const removeProject = (i:number)=> profile.projects.splice(i,1);
 
 /* ─── Guardar perfil ─────────────────────────────────────── */
 const save = async () => {
@@ -91,7 +117,14 @@ const uploadPdf = async (e:Event)=>{
     <h3 class="section">Skills</h3>
     <input @keyup.enter="addSkill(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value='';"
            placeholder="Press enter to add skill" class="input"/>
-    <span v-for="s in profile.skills" :key="s" class="tag">{{ s }}</span>
+    <span
+      v-for="(s,i) in profile.skills"
+      :key="i"
+      class="tag"
+    >
+      {{ s }}
+      <button class="ml-1 text-xs" @click="removeSkill(i)">✖</button>
+    </span>
 
     <!-- Languages -->
     <h3 class="section">Languages</h3>
@@ -100,12 +133,16 @@ const uploadPdf = async (e:Event)=>{
       <select v-model="lang.level" class="input w-1/2">
         <option v-for="l in ['A1','A2','B1','B2','C1','C2','Native']" :key="l">{{ l }}</option>
       </select>
+      <button class="text-sm text-red-600" @click="removeLang(i)">✖</button>
     </div>
     <button @click="addLang" class="btn mb-4">Add Language</button>
 
     <!-- Experience -->
     <h3 class="section">Experience</h3>
-    <div v-for="exp in profile.experiences" :key="exp._id" class="card">
+    <div v-for="(exp,i) in profile.experiences" :key="exp._id" class="card">
+      <div class="text-right mb-1">
+        <button class="text-red-600 text-sm" @click="removeExp(i)">Delete ✖</button>
+      </div>
       <input v-model="exp.title"   placeholder="Title"    class="input"/>
       <input v-model="exp.company" placeholder="Company"  class="input"/>
       <input v-model="exp.location" placeholder="Location (city / remote)" class="input"/>
@@ -123,7 +160,10 @@ const uploadPdf = async (e:Event)=>{
 
     <!-- Education -->
     <h3 class="section">Education</h3>
-    <div v-for="edu in profile.educations" :key="edu._id" class="card">
+    <div v-for="(edu,i) in profile.educations" :key="edu._id" class="card">
+      <div class="text-right mb-1">
+        <button class="text-red-600 text-sm" @click="removeEdu(i)">Delete ✖</button>
+      </div>
       <input v-model="edu.school" placeholder="School" class="input"/>
       <input v-model="edu.degree" placeholder="Degree" class="input"/>
       <input v-model="edu.year"   placeholder="Year"   class="input"/>
@@ -133,7 +173,10 @@ const uploadPdf = async (e:Event)=>{
 
     <!-- Awards -->
     <h3 class="section">Awards</h3>
-    <div v-for="aw in profile.awards" :key="aw._id" class="card">
+    <div v-for="(aw,i) in profile.awards" :key="aw._id" class="card">
+      <div class="text-right mb-1">
+        <button class="text-red-600 text-sm" @click="removeAward(i)">Delete ✖</button>
+      </div>
       <input v-model="aw.title"  placeholder="Title"  class="input"/>
       <input v-model="aw.issuer" placeholder="Issuer" class="input"/>
       <input v-model="aw.date"   type="date"          class="input"/>
@@ -143,7 +186,10 @@ const uploadPdf = async (e:Event)=>{
 
     <!-- Projects -->
     <h3 class="section">Projects</h3>
-    <div v-for="pr in profile.projects" :key="pr._id" class="card">
+    <div v-for="(pr,i) in profile.projects" :key="pr._id" class="card">
+      <div class="text-right mb-1">
+        <button class="text-red-600 text-sm" @click="removeProject(i)">Delete ✖</button>
+      </div>
       <input v-model="pr.name"  placeholder="Project title" class="input"/>
       <input v-model="pr.date"  type="date" class="input"/>
       <input v-model="pr.technologies" placeholder="Technologies (comma separated)" class="input"/>
