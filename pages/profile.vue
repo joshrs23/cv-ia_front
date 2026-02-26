@@ -2,464 +2,647 @@
 import { v4 as uuid } from 'uuid';
 
 const { $config } = useNuxtApp();
-const errorMessage = ref('');
-const successMessage = ref('');
+
+const token = ref<string | null>(null);
+const isSaving = ref(false);
+const autoSaveEnabled = ref(false);
+const apiError = ref('');
+const lastSavedSnapshot = ref('');
+let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+const toast = reactive({ visible: false, type: 'success' as 'success' | 'error', message: '' });
+
+const profile = reactive<any>({
+  linkedin: '', github: '', phone: '', location: '', about: '',
+  skills: [], languages: [], awards: [], projects: [], experiences: [], educations: []
+});
+
+const sectionOpen = reactive<Record<string, boolean>>({
+  resumen: true, contacto: true, skills: true, idiomas: false,
+  experiencia: true, educacion: false, premios: false, proyectos: false, importacion: false
+});
+
 const editingSkillIndex = ref<number | null>(null);
 const skillDraft = ref('');
 const technologyDrafts = reactive<Record<number, string>>({});
-const editingTechnology = ref<{ expIndex:number; techIndex:number } | null>(null);
+const editingTechnology = ref<{ expIndex: number; techIndex: number } | null>(null);
 const technologyEditDraft = ref('');
+const dragExperienceFrom = ref<number | null>(null);
+const dragProjectFrom = ref<number | null>(null);
 
-/* --- Reactive profile --- */
-const profile = reactive<any>({
-  linkedin:'', github:'', phone:'', location:'',
-  about:'', skills:[],
-  languages:[],
-  awards:[], projects:[],
-  experiences:[], educations:[]
+const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+  toast.message = message;
+  toast.type = type;
+  toast.visible = true;
+  setTimeout(() => { toast.visible = false; }, 2400);
+};
+
+const snapshotProfile = () => JSON.stringify(profile);
+const isDirty = computed(() => snapshotProfile() !== lastSavedSnapshot.value);
+const saveStatus = computed(() => isSaving.value ? 'Guardando...' : (isDirty.value ? 'Cambios sin guardar' : 'Guardado'));
+
+const contactErrors = computed(() => {
+  const errors: Record<string, string> = {};
+  const urlRx = /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/.*)?$/i;
+  if (profile.linkedin && !urlRx.test(profile.linkedin)) errors.linkedin = 'Ingresa una URL valida de LinkedIn.';
+  if (profile.github && !urlRx.test(profile.github)) errors.github = 'Ingresa una URL valida de GitHub.';
+  if (profile.phone && profile.phone.replace(/\D/g, '').length < 7) errors.phone = 'Ingresa un telefono valido.';
+  if ((profile.about || '').trim().length > 0 && (profile.about || '').trim().length < 30) errors.about = 'El resumen debe tener al menos 30 caracteres.';
+  return errors;
 });
 
-/* --- Token + load --- */
-let token:string|null = null;
+const getExperienceErrors = (exp: any) => {
+  const errors: Record<string, string> = {};
+  if (!exp.title?.trim()) errors.title = 'El titulo es obligatorio.';
+  if (!exp.company?.trim()) errors.company = 'La empresa es obligatoria.';
+  if (!exp.startDate) errors.startDate = 'La fecha de inicio es obligatoria.';
+  if (!exp.isCurrent && !exp.endDate) errors.endDate = 'La fecha de fin es obligatoria.';
+  return errors;
+};
+
+const checklist = computed(() => {
+  const items = [
+    { key: 'contacto', label: 'Contacto basico', done: Boolean(profile.location || profile.phone || profile.linkedin || profile.github) },
+    { key: 'skills', label: 'Al menos 3 skills', done: (profile.skills?.length || 0) >= 3 },
+    { key: 'experiencia', label: 'Al menos 1 experiencia', done: (profile.experiences?.length || 0) >= 1 },
+    { key: 'educacion', label: 'Al menos 1 educacion', done: (profile.educations?.length || 0) >= 1 },
+    { key: 'idiomas', label: 'Al menos 1 idioma', done: (profile.languages?.length || 0) >= 1 },
+    { key: 'proyectos', label: 'Al menos 1 proyecto', done: (profile.projects?.length || 0) >= 1 },
+    { key: 'resumen', label: 'Resumen profesional (>= 30 caracteres)', done: (profile.about || '').trim().length >= 30 }
+  ];
+  const completed = items.filter(i => i.done).length;
+  return { items, percent: Math.round((completed / items.length) * 100) };
+});
+
+const toggleSection = (key: string) => { sectionOpen[key] = !sectionOpen[key]; };
+const openSection = (key: string) => {
+  sectionOpen[key] = true;
+  if (process.client) {
+    const el = document.getElementById(`section-${key}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+};
+
+const persistProfile = async (opts?: { silent?: boolean; toastMessage?: string }) => {
+  if (!token.value) throw new Error('No active session');
+  isSaving.value = true;
+  try {
+    await $fetch(`${$config.public.apiBase}/users/update`, {
+      method: 'POST', body: profile, headers: { Authorization: `Bearer ${token.value}` }
+    });
+    lastSavedSnapshot.value = snapshotProfile();
+    apiError.value = '';
+    if (!opts?.silent) showToast(opts?.toastMessage || 'Guardado correctamente.', 'success');
+  } finally { isSaving.value = false; }
+};
+
+const scheduleAutoSave = () => {
+  if (!autoSaveEnabled.value) return;
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(async () => {
+    if (!isDirty.value || isSaving.value) return;
+    try {
+      await persistProfile({ silent: true });
+      showToast('Guardado automatico', 'success');
+    } catch (err: any) {
+      apiError.value = err?.data?.message || err?.message || 'Error al guardar automaticamente';
+      showToast('Error de guardado automatico', 'error');
+    }
+  }, 1200);
+};
 
 const loadProfile = async () => {
-  if (!token) return;
-  const res:any = await $fetch(`${$config.public.apiBase}/users/me`, {
-    headers:{ Authorization:`Bearer ${token}` }
-  });
-
-  if (!res.success) {
-    navigateTo('/login');
-    return;
-  }
-
+  if (!token.value) return;
+  const res: any = await $fetch(`${$config.public.apiBase}/users/me`, { headers: { Authorization: `Bearer ${token.value}` } });
+  if (!res.success) return navigateTo('/login');
   Object.assign(profile, res.user);
-  profile.experiences.forEach((exp:any) => {
+  profile.experiences.forEach((exp: any) => {
     if (exp.startDate) exp.startDate = exp.startDate.slice(0, 10);
-    if (exp.endDate)   exp.endDate   = exp.endDate.slice(0, 10);
+    if (exp.endDate) exp.endDate = exp.endDate.slice(0, 10);
+    if (!Array.isArray(exp.technologies)) exp.technologies = [];
+    if (!Array.isArray(exp.achievements)) exp.achievements = [];
   });
-  profile.educations.forEach((edu:any) => {
-    if (edu.year && edu.year.length > 4) edu.year = edu.year.slice(0, 4);
-  });
-  profile.awards.forEach((aw:any) => {
-    if (aw.date) aw.date = aw.date.slice(0, 10);
-  });
-  profile.projects.forEach((pr:any) => {
-    if (pr.date) pr.date = pr.date.slice(0, 10);
-  });
+  profile.educations.forEach((edu: any) => { if (edu.year && edu.year.length > 4) edu.year = edu.year.slice(0, 4); });
+  profile.awards.forEach((aw: any) => { if (aw.date) aw.date = aw.date.slice(0, 10); });
+  profile.projects.forEach((pr: any) => { if (pr.date) pr.date = pr.date.slice(0, 10); });
+  lastSavedSnapshot.value = snapshotProfile();
+};
+
+const saveProfileAndGoDashboard = async () => {
+  if (!token.value) return;
+  apiError.value = '';
+  try {
+    await persistProfile({ toastMessage: 'Perfil guardado.' });
+    navigateTo('/dashboard');
+  } catch (err: any) {
+    apiError.value = err?.data?.message || err?.message || 'No se pudo guardar el perfil';
+    showToast('No se pudo guardar', 'error');
+  }
+};
+
+const addSkill = async (value: string) => {
+  const clean = (value || '').trim();
+  if (!clean) return;
+  profile.skills.push(clean);
+  apiError.value = '';
+  try {
+    await persistProfile({ toastMessage: 'Skill agregada.' });
+  } catch (err: any) {
+    profile.skills.pop();
+    apiError.value = err?.data?.message || err?.message || 'No se pudo agregar la skill';
+    showToast('No se pudo agregar la skill', 'error');
+  }
+};
+
+const handleSkillEnter = async (event: KeyboardEvent) => {
+  const input = event.target as HTMLInputElement;
+  const value = input.value;
+  input.value = '';
+  await addSkill(value);
+};
+
+const startEditSkill = (index: number) => { editingSkillIndex.value = index; skillDraft.value = profile.skills[index] || ''; };
+const cancelEditSkill = () => { editingSkillIndex.value = null; skillDraft.value = ''; };
+
+const saveEditedSkill = async (index: number) => {
+  const clean = skillDraft.value.trim();
+  if (!clean) { apiError.value = 'La skill no puede estar vacia.'; return; }
+  const previous = profile.skills[index];
+  profile.skills[index] = clean;
+  editingSkillIndex.value = null;
+  skillDraft.value = '';
+  try {
+    await persistProfile({ toastMessage: 'Skill actualizada.' });
+  } catch (err: any) {
+    profile.skills[index] = previous;
+    apiError.value = err?.data?.message || err?.message || 'No se pudo actualizar la skill';
+    showToast('No se pudo actualizar la skill', 'error');
+  }
+};
+
+const removeSkill = async (index: number) => {
+  const removed = profile.skills[index];
+  profile.skills.splice(index, 1);
+  try {
+    await persistProfile({ toastMessage: 'Skill eliminada.' });
+  } catch (err: any) {
+    profile.skills.splice(index, 0, removed);
+    apiError.value = err?.data?.message || err?.message || 'No se pudo eliminar la skill';
+    showToast('No se pudo eliminar la skill', 'error');
+  }
+};
+
+const addLanguage = () => profile.languages.push({ _id: uuid(), name: '', level: 'B1' });
+const removeLanguage = (index: number) => profile.languages.splice(index, 1);
+
+const addExperience = () => profile.experiences.push({
+  _id: uuid(), title: '', company: '', startDate: '', endDate: '', description: '',
+  location: '', modality: 'On-site', isCurrent: false, technologies: [], achievements: []
+});
+const removeExperience = (index: number) => profile.experiences.splice(index, 1);
+
+const addEducation = () => profile.educations.push({ _id: uuid(), school: '', degree: '', year: '', location: '' });
+const removeEducation = (index: number) => profile.educations.splice(index, 1);
+
+const addAward = () => profile.awards.push({ _id: uuid(), title: '', issuer: '', date: '', details: '' });
+const removeAward = (index: number) => profile.awards.splice(index, 1);
+
+const addProject = () => profile.projects.push({ _id: uuid(), name: '', role: '', description: '', technologies: '', date: '' });
+const removeProject = (index: number) => profile.projects.splice(index, 1);
+
+const addTechnology = async (expIndex: number) => {
+  const clean = (technologyDrafts[expIndex] || '').trim();
+  if (!clean) return;
+  profile.experiences[expIndex].technologies.push(clean);
+  technologyDrafts[expIndex] = '';
+  try {
+    await persistProfile({ toastMessage: 'Tecnologia agregada.' });
+  } catch (err: any) {
+    profile.experiences[expIndex].technologies.pop();
+    apiError.value = err?.data?.message || err?.message || 'No se pudo agregar la tecnologia';
+    showToast('No se pudo agregar la tecnologia', 'error');
+  }
+};
+
+const startEditTechnology = (expIndex: number, techIndex: number) => {
+  editingTechnology.value = { expIndex, techIndex };
+  technologyEditDraft.value = profile.experiences[expIndex].technologies[techIndex] || '';
+};
+const cancelEditTechnology = () => { editingTechnology.value = null; technologyEditDraft.value = ''; };
+
+const saveEditedTechnology = async (expIndex: number, techIndex: number) => {
+  const clean = technologyEditDraft.value.trim();
+  if (!clean) { apiError.value = 'La tecnologia no puede estar vacia.'; return; }
+  const previous = profile.experiences[expIndex].technologies[techIndex];
+  profile.experiences[expIndex].technologies[techIndex] = clean;
+  editingTechnology.value = null;
+  technologyEditDraft.value = '';
+  try {
+    await persistProfile({ toastMessage: 'Tecnologia actualizada.' });
+  } catch (err: any) {
+    profile.experiences[expIndex].technologies[techIndex] = previous;
+    apiError.value = err?.data?.message || err?.message || 'No se pudo actualizar la tecnologia';
+    showToast('No se pudo actualizar la tecnologia', 'error');
+  }
+};
+
+const removeTechnology = async (expIndex: number, techIndex: number) => {
+  const removed = profile.experiences[expIndex].technologies[techIndex];
+  profile.experiences[expIndex].technologies.splice(techIndex, 1);
+  try {
+    await persistProfile({ toastMessage: 'Tecnologia eliminada.' });
+  } catch (err: any) {
+    profile.experiences[expIndex].technologies.splice(techIndex, 0, removed);
+    apiError.value = err?.data?.message || err?.message || 'No se pudo eliminar la tecnologia';
+    showToast('No se pudo eliminar la tecnologia', 'error');
+  }
+};
+
+const removeAchievement = async (expIndex: number, achievementIndex: number) => {
+  const removed = profile.experiences[expIndex].achievements[achievementIndex];
+  profile.experiences[expIndex].achievements.splice(achievementIndex, 1);
+  try {
+    await persistProfile({ toastMessage: 'Logro eliminado.' });
+  } catch (err: any) {
+    profile.experiences[expIndex].achievements.splice(achievementIndex, 0, removed);
+    apiError.value = err?.data?.message || err?.message || 'No se pudo eliminar el logro';
+    showToast('No se pudo eliminar el logro', 'error');
+  }
+};
+
+const importText = async () => {
+  if (!token.value) return;
+  const text = prompt('Pega tu texto de LinkedIn:');
+  if (!text) return;
+  try {
+    await $fetch(`${$config.public.apiBase}/users/import`, {
+      method: 'POST', body: { linkedinText: text }, headers: { Authorization: `Bearer ${token.value}` }
+    });
+    await loadProfile();
+    showToast('Datos de LinkedIn importados.');
+  } catch (err: any) {
+    apiError.value = err?.data?.message || err?.message || 'No se pudo importar LinkedIn';
+    showToast('No se pudo importar', 'error');
+  }
+};
+
+const uploadPdf = async (event: Event) => {
+  const file = (event.target as HTMLInputElement).files?.[0];
+  if (!file || !token.value) return;
+  const formData = new FormData();
+  formData.append('cv', file);
+  try {
+    await $fetch(`${$config.public.apiBase}/users/upload-cv`, {
+      method: 'POST', body: formData, headers: { Authorization: `Bearer ${token.value}` }
+    });
+    await loadProfile();
+    showToast('PDF cargado correctamente.');
+  } catch (err: any) {
+    apiError.value = err?.data?.message || err?.message || 'No se pudo subir el PDF';
+    showToast('No se pudo subir el PDF', 'error');
+  }
+};
+
+const moveItem = (arr: any[], from: number, to: number) => {
+  const clone = arr.slice();
+  const [item] = clone.splice(from, 1);
+  clone.splice(to, 0, item);
+  return clone;
+};
+
+const onExperienceDragStart = (index: number) => { dragExperienceFrom.value = index; };
+const onProjectDragStart = (index: number) => { dragProjectFrom.value = index; };
+
+const onExperienceDrop = async (toIndex: number) => {
+  const fromIndex = dragExperienceFrom.value;
+  dragExperienceFrom.value = null;
+  if (fromIndex === null || fromIndex === toIndex) return;
+  const previous = profile.experiences.slice();
+  profile.experiences.splice(0, profile.experiences.length, ...moveItem(profile.experiences, fromIndex, toIndex));
+  try {
+    await persistProfile({ toastMessage: 'Experiencias reordenadas.' });
+  } catch (err: any) {
+    profile.experiences.splice(0, profile.experiences.length, ...previous);
+    apiError.value = err?.data?.message || err?.message || 'No se pudo reordenar experiencias';
+    showToast('No se pudo reordenar', 'error');
+  }
+};
+
+const onProjectDrop = async (toIndex: number) => {
+  const fromIndex = dragProjectFrom.value;
+  dragProjectFrom.value = null;
+  if (fromIndex === null || fromIndex === toIndex) return;
+  const previous = profile.projects.slice();
+  profile.projects.splice(0, profile.projects.length, ...moveItem(profile.projects, fromIndex, toIndex));
+  try {
+    await persistProfile({ toastMessage: 'Proyectos reordenados.' });
+  } catch (err: any) {
+    profile.projects.splice(0, profile.projects.length, ...previous);
+    apiError.value = err?.data?.message || err?.message || 'No se pudo reordenar proyectos';
+    showToast('No se pudo reordenar', 'error');
+  }
 };
 
 onMounted(async () => {
   if (!process.client) return;
-  token = localStorage.getItem('token');
-  if (!token) return navigateTo('/login');
-  try {
-    await loadProfile();
-  } catch (err:any) {
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to load profile';
-  }
+  token.value = localStorage.getItem('token');
+  if (!token.value) return navigateTo('/login');
+  try { await loadProfile(); }
+  catch (err: any) { apiError.value = err?.data?.message || err?.message || 'No se pudo cargar el perfil'; }
 });
 
-/* --- Helpers add --- */
-const addSkill = async (s:string) => {
-  const value = (s || '').trim();
-  if (!value) return;
-  profile.skills.push(value);
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    await persistProfile();
-    successMessage.value = 'Skill added successfully.';
-  } catch (err:any) {
-    profile.skills.pop();
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to add skill';
-  }
-};
-const addLang    = () => profile.languages.push({ _id:uuid(), name:'', level:'B1' });
-const addExp     = () => profile.experiences.push({
-  _id:uuid(), title:'', company:'', startDate:'', endDate:'',
-  description:'', location:'', modality:'On-site', isCurrent:false,
-  technologies: [], achievements: []
-});
-const addEdu     = () => profile.educations.push({ _id:uuid(), school:'', degree:'', year:'', location:'' });
-const addAward   = () => profile.awards.push({ _id:uuid(), title:'', issuer:'', date:'', details:'' });
-const addProject = () => profile.projects.push({ _id:uuid(), name:'', description:'', technologies:'', date:'' });
-
-/* --- Helpers remove --- */
-const removeSkill = async (i:number) => {
-  const removed = profile.skills[i];
-  profile.skills.splice(i, 1);
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    await persistProfile();
-    successMessage.value = 'Skill removed successfully.';
-  } catch (err:any) {
-    profile.skills.splice(i, 0, removed);
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to remove skill';
-  }
-};
-const removeLang    = (i:number)=> profile.languages.splice(i,1);
-const removeExp     = (i:number)=> profile.experiences.splice(i,1);
-const removeEdu     = (i:number)=> profile.educations.splice(i,1);
-const removeAward   = (i:number)=> profile.awards.splice(i,1);
-const removeProject = (i:number)=> profile.projects.splice(i,1);
-
-const startEditSkill = (i:number) => {
-  editingSkillIndex.value = i;
-  skillDraft.value = profile.skills[i] || '';
-};
-
-const cancelEditSkill = () => {
-  editingSkillIndex.value = null;
-  skillDraft.value = '';
-};
-
-const persistProfile = async () => {
-  if (!token) throw new Error('No active session');
-  await $fetch(`${$config.public.apiBase}/users/update`, {
-    method:'POST',
-    body:profile,
-    headers:{ Authorization:`Bearer ${token}` }
-  });
-};
-
-const saveEditedSkill = async (i:number) => {
-  const value = skillDraft.value.trim();
-  if (!value) {
-    errorMessage.value = 'Skill cannot be empty.';
-    return;
-  }
-
-  const previous = profile.skills[i];
-  profile.skills[i] = value;
-  editingSkillIndex.value = null;
-  skillDraft.value = '';
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    await persistProfile();
-    successMessage.value = 'Skill updated successfully.';
-  } catch (err:any) {
-    profile.skills[i] = previous;
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to update skill';
-  }
-};
-
-const addTechnology = async (expIndex:number) => {
-  const value = (technologyDrafts[expIndex] || '').trim();
-  if (!value) return;
-  if (!Array.isArray(profile.experiences[expIndex].technologies)) {
-    profile.experiences[expIndex].technologies = [];
-  }
-  profile.experiences[expIndex].technologies.push(value);
-  technologyDrafts[expIndex] = '';
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    await persistProfile();
-    successMessage.value = 'Technology added successfully.';
-  } catch (err:any) {
-    profile.experiences[expIndex].technologies.pop();
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to add technology';
-  }
-};
-
-const startEditTechnology = (expIndex:number, techIndex:number) => {
-  editingTechnology.value = { expIndex, techIndex };
-  technologyEditDraft.value = profile.experiences[expIndex].technologies[techIndex] || '';
-};
-
-const cancelEditTechnology = () => {
-  editingTechnology.value = null;
-  technologyEditDraft.value = '';
-};
-
-const saveEditedTechnology = async (expIndex:number, techIndex:number) => {
-  const value = technologyEditDraft.value.trim();
-  if (!value) {
-    errorMessage.value = 'Technology cannot be empty.';
-    return;
-  }
-
-  const previous = profile.experiences[expIndex].technologies[techIndex];
-  profile.experiences[expIndex].technologies[techIndex] = value;
-  editingTechnology.value = null;
-  technologyEditDraft.value = '';
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    await persistProfile();
-    successMessage.value = 'Technology updated successfully.';
-  } catch (err:any) {
-    profile.experiences[expIndex].technologies[techIndex] = previous;
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to update technology';
-  }
-};
-
-const removeTechnology = async (expIndex:number, techIndex:number) => {
-  const removed = profile.experiences[expIndex].technologies[techIndex];
-  profile.experiences[expIndex].technologies.splice(techIndex, 1);
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    await persistProfile();
-    successMessage.value = 'Technology removed successfully.';
-  } catch (err:any) {
-    profile.experiences[expIndex].technologies.splice(techIndex, 0, removed);
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to remove technology';
-  }
-};
-
-const removeAchievement = async (expIndex:number, achievementIndex:number) => {
-  const removed = profile.experiences[expIndex].achievements[achievementIndex];
-  profile.experiences[expIndex].achievements.splice(achievementIndex, 1);
-  errorMessage.value = '';
-  successMessage.value = '';
-
-  try {
-    await persistProfile();
-    successMessage.value = 'Achievement removed successfully.';
-  } catch (err:any) {
-    profile.experiences[expIndex].achievements.splice(achievementIndex, 0, removed);
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to remove achievement';
-  }
-};
-
-/* --- Save profile --- */
-const save = async () => {
-  if (!token) return;
-  errorMessage.value = '';
-  successMessage.value = '';
-  try {
-    await persistProfile();
-    successMessage.value = 'Profile saved successfully.';
-    navigateTo('/dashboard');
-  } catch (err:any) {
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to save profile';
-  }
-};
-
-/* --- Import & upload CV --- */
-const importText = async () => {
-  if (!token) return;
-  errorMessage.value = '';
-  successMessage.value = '';
-  const txt = prompt('Paste your LinkedIn text:');
-  if (!txt) return;
-  try {
-    await $fetch(`${$config.public.apiBase}/users/import`, {
-      method:'POST',
-      body:{ linkedinText:txt },
-      headers:{ Authorization:`Bearer ${token}` }
-    });
-    await loadProfile();
-    successMessage.value = 'LinkedIn data imported successfully.';
-  } catch (err:any) {
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to import LinkedIn data';
-  }
-};
-
-const uploadPdf = async (e:Event)=>{
-  const file = (e.target as HTMLInputElement).files?.[0];
-  if (!file || !token) return;
-  errorMessage.value = '';
-  successMessage.value = '';
-  const fd = new FormData();
-  fd.append('cv', file);
-  try {
-    await $fetch(`${$config.public.apiBase}/users/upload-cv`, {
-      method:'POST',
-      body:fd,
-      headers:{ Authorization:`Bearer ${token}` }
-    });
-    await loadProfile();
-    successMessage.value = 'PDF uploaded successfully.';
-  } catch (err:any) {
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to upload PDF';
-  }
-};
+watch(profile, () => { scheduleAutoSave(); }, { deep: true });
 </script>
 
 <template>
-  <div class="max-w-3xl mx-auto">
-    <h1 class="text-2xl font-bold mb-4">Complete your profile</h1>
-    <InlineNotice :message="errorMessage" type="error" />
-    <InlineNotice :message="successMessage" type="success" />
-
-    <!-- Basic contact -->
-    <input v-model="profile.linkedin" placeholder="LinkedIn URL" class="input"/>
-    <input v-model="profile.github" placeholder="GitHub URL" class="input"/>
-    <input v-model="profile.phone" placeholder="Phone" class="input"/>
-    <input v-model="profile.location" placeholder="City, State (e.g., Montreal, QC)" class="input"/>
-    <textarea v-model="profile.about" placeholder="Professional Summary" class="textarea h-28"/>
-
-    <!-- Skills -->
-    <h3 class="section">Skills</h3>
-    <input
-      @keyup.enter="addSkill(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value=''"
-      placeholder="Press enter to add skill"
-      class="input"
-    />
-    <div class="skill-list">
-      <span v-for="(s,i) in profile.skills" :key="i" class="tag">
-        <template v-if="editingSkillIndex === i">
-          <input
-            v-model="skillDraft"
-            class="skill-edit-input"
-            @keyup.enter="saveEditedSkill(i)"
-          />
-          <button class="skill-action" @click="saveEditedSkill(i)">Save</button>
-          <button class="skill-action" @click="cancelEditSkill">Cancel</button>
-        </template>
-        <template v-else>
-          {{ s }}
-          <button class="skill-action" @click="startEditSkill(i)">Edit</button>
-          <button class="skill-action skill-delete" @click="removeSkill(i)">X</button>
-        </template>
-      </span>
-    </div>
-
-    <!-- Languages -->
-    <h3 class="section">Languages</h3>
-    <div v-for="(lang,i) in profile.languages" :key="lang._id" class="lang-row">
-      <input v-model="lang.name" placeholder="Language" class="input w-1/2"/>
-      <select v-model="lang.level" class="input w-1/2">
-        <option v-for="l in ['A1','A2','B1','B2','C1','C2','Native']" :key="l">{{ l }}</option>
-      </select>
-      <button class="text-sm text-red-600" @click="removeLang(i)">X</button>
-    </div>
-    <button @click="addLang" class="btn mb-4">Add Language</button>
-
-    <!-- Experience -->
-    <h3 class="section">Experience</h3>
-    <div v-for="(exp,i) in profile.experiences" :key="exp._id" class="card">
-      <div class="text-right mb-1">
-        <button class="text-red-600 text-sm" @click="removeExp(i)">Delete X</button>
+  <div class="profile-page">
+    <header class="save-bar">
+      <div>
+        <h1 class="page-title">Editar perfil</h1>
+        <p class="page-subtitle">Completa tu informacion para generar CVs mas precisos.</p>
       </div>
-      <input v-model="exp.title" placeholder="Title" class="input"/>
-      <input v-model="exp.company" placeholder="Company" class="input"/>
-      <input v-model="exp.location" placeholder="Location (city / remote)" class="input"/>
-      <select v-model="exp.modality" class="input">
-        <option>On-site</option><option>Remote</option><option>Hybrid</option>
-      </select>
-      <label class="flex items-center gap-2">
-        <input type="checkbox" v-model="exp.isCurrent"> Currently working
-      </label>
-      <input v-model="exp.startDate" type="date" class="input"/>
-      <input v-if="!exp.isCurrent" v-model="exp.endDate" type="date" class="input"/>
-      <textarea v-model="exp.description" placeholder="Description" class="textarea"/>
-
-      <label class="font-semibold mt-2">Technologies used</label>
-      <input
-        v-model="technologyDrafts[i]"
-        @keyup.enter="addTechnology(i)"
-        placeholder="Type a technology and press Enter"
-        class="input"
-      />
-      <div class="skill-list">
-        <span v-for="(tech, t) in exp.technologies" :key="'tech-' + t" class="tag">
-          <template v-if="editingTechnology && editingTechnology.expIndex === i && editingTechnology.techIndex === t">
-            <input
-              v-model="technologyEditDraft"
-              class="skill-edit-input"
-              @keyup.enter="saveEditedTechnology(i, t)"
-            />
-            <button class="skill-action" @click="saveEditedTechnology(i, t)">Save</button>
-            <button class="skill-action" @click="cancelEditTechnology">Cancel</button>
-          </template>
-          <template v-else>
-            {{ tech }}
-            <button class="skill-action" @click="startEditTechnology(i, t)">Edit</button>
-            <button class="skill-action skill-delete" @click="removeTechnology(i, t)">X</button>
-          </template>
-        </span>
+      <div class="save-actions">
+        <span class="save-state" :class="{ dirty: isDirty }">{{ saveStatus }}</span>
+        <label class="autosave-toggle"><input v-model="autoSaveEnabled" type="checkbox" /><span>Autosave</span></label>
+        <button class="btn-primary" @click="saveProfileAndGoDashboard">Guardar y salir</button>
       </div>
+    </header>
 
-      <label class="font-semibold mt-2">Key Achievements</label>
-      <div v-for="(ach, a) in exp.achievements" :key="'ach-' + a" class="achievement-row">
-        <input
-          v-model="exp.achievements[a]"
-          placeholder="e.g., Improved performance by 30%"
-          class="input achievement-input"
-        />
-        <button class="achievement-delete" @click="removeAchievement(i, a)" aria-label="Delete achievement">✕</button>
+    <InlineNotice v-if="apiError" :message="apiError" type="error" />
+
+    <section id="section-resumen" class="panel">
+      <button class="panel-head" @click="toggleSection('resumen')">
+        <div><h2>Completitud del perfil</h2><p>Progreso general y checklist accionable</p></div>
+        <span>{{ sectionOpen.resumen ? 'Ocultar' : 'Mostrar' }}</span>
+      </button>
+      <div v-show="sectionOpen.resumen" class="panel-body">
+        <div class="progress-wrap">
+          <div class="progress-label"><strong>{{ checklist.percent }}%</strong><span>completado</span></div>
+          <div class="progress-bar"><div class="progress-fill" :style="{ width: `${checklist.percent}%` }"></div></div>
+        </div>
+        <div class="checklist">
+          <button v-for="item in checklist.items" :key="item.key" class="check-item" :class="{ done: item.done }" @click="openSection(item.key)">
+            <span>{{ item.done ? 'Listo' : 'Pendiente' }}</span><strong>{{ item.label }}</strong>
+          </button>
+        </div>
       </div>
-      <button class="text-sm text-blue-600" @click="exp.achievements.push('')">+ Add Achievement</button>
-    </div>
-    <button @click="addExp" class="btn mb-4">Add Experience</button>
+    </section>
 
-    <!-- Education -->
-    <h3 class="section">Education</h3>
-    <div v-for="(edu,i) in profile.educations" :key="edu._id" class="card">
-      <div class="text-right mb-1">
-        <button class="text-red-600 text-sm" @click="removeEdu(i)">Delete X</button>
+    <section id="section-contacto" class="panel">
+      <button class="panel-head" @click="toggleSection('contacto')">
+        <div><h2>Contacto y resumen</h2><p>Datos base del perfil</p></div>
+        <span>{{ sectionOpen.contacto ? 'Ocultar' : 'Mostrar' }}</span>
+      </button>
+      <div v-show="sectionOpen.contacto" class="panel-body">
+        <div class="form-grid">
+          <div class="field">
+            <label for="linkedin">LinkedIn</label>
+            <input id="linkedin" v-model="profile.linkedin" class="input" placeholder="https://linkedin.com/in/tu-perfil" />
+            <small>URL publica de tu perfil profesional.</small>
+            <small v-if="contactErrors.linkedin" class="error-inline">{{ contactErrors.linkedin }}</small>
+          </div>
+          <div class="field">
+            <label for="github">GitHub</label>
+            <input id="github" v-model="profile.github" class="input" placeholder="https://github.com/tu-usuario" />
+            <small>Repositorio principal o perfil.</small>
+            <small v-if="contactErrors.github" class="error-inline">{{ contactErrors.github }}</small>
+          </div>
+          <div class="field">
+            <label for="phone">Telefono</label>
+            <input id="phone" v-model="profile.phone" class="input" placeholder="+1 555 555 5555" />
+            <small>Incluye codigo de pais si aplica.</small>
+            <small v-if="contactErrors.phone" class="error-inline">{{ contactErrors.phone }}</small>
+          </div>
+          <div class="field">
+            <label for="location">Ubicacion</label>
+            <input id="location" v-model="profile.location" class="input" placeholder="Ciudad, Pais" />
+            <small>Ejemplo: Montreal, Canada.</small>
+          </div>
+        </div>
+        <div class="field">
+          <label for="about">Resumen profesional</label>
+          <textarea id="about" v-model="profile.about" class="textarea" placeholder="Describe tu experiencia, enfoque y fortalezas" />
+          <small>Idealmente 2-4 lineas claras y concretas.</small>
+          <small v-if="contactErrors.about" class="error-inline">{{ contactErrors.about }}</small>
+        </div>
       </div>
-      <input v-model="edu.school" placeholder="School" class="input"/>
-      <input v-model="edu.degree" placeholder="Degree" class="input"/>
-      <input v-model="edu.year" placeholder="Year" class="input"/>
-      <input v-model="edu.location" placeholder="City, Country (e.g. Montreal, Canada)" class="input"/>
-    </div>
-    <button @click="addEdu" class="btn mb-4">Add Education</button>
+    </section>
 
-    <!-- Awards -->
-    <h3 class="section">Awards</h3>
-    <div v-for="(aw,i) in profile.awards" :key="aw._id" class="card">
-      <div class="text-right mb-1">
-        <button class="text-red-600 text-sm" @click="removeAward(i)">Delete X</button>
+    <section id="section-skills" class="panel">
+      <button class="panel-head" @click="toggleSection('skills')">
+        <div><h2>Skills</h2><p>Agrega, edita y elimina skills con guardado inmediato</p></div>
+        <span>{{ sectionOpen.skills ? 'Ocultar' : 'Mostrar' }}</span>
+      </button>
+      <div v-show="sectionOpen.skills" class="panel-body">
+        <div class="field compact"><label>Agregar skill</label><input class="input" placeholder="Escribe y presiona Enter" @keyup.enter="handleSkillEnter" /></div>
+        <div class="chip-wrap">
+          <span v-for="(skill, index) in profile.skills" :key="index" class="chip">
+            <template v-if="editingSkillIndex === index">
+              <input v-model="skillDraft" class="chip-input" @keyup.enter="saveEditedSkill(index)" />
+              <button class="chip-btn" @click="saveEditedSkill(index)">Guardar</button>
+              <button class="chip-btn" @click="cancelEditSkill">Cancelar</button>
+            </template>
+            <template v-else>
+              <span class="chip-text">{{ skill }}</span>
+              <button class="chip-btn" @click="startEditSkill(index)">Editar</button>
+              <button class="chip-btn danger" @click="removeSkill(index)">?</button>
+            </template>
+          </span>
+        </div>
       </div>
-      <input v-model="aw.title" placeholder="Title" class="input"/>
-      <input v-model="aw.issuer" placeholder="Issuer" class="input"/>
-      <input v-model="aw.date" type="date" class="input"/>
-      <textarea v-model="aw.details" placeholder="Details" class="textarea"/>
-    </div>
-    <button @click="addAward" class="btn mb-4">Add Award</button>
+    </section>
 
-    <!-- Projects -->
-    <h3 class="section">Projects</h3>
-    <div v-for="(pr,i) in profile.projects" :key="pr._id" class="card">
-      <div class="text-right mb-1">
-        <button class="text-red-600 text-sm" @click="removeProject(i)">Delete X</button>
+    <section id="section-idiomas" class="panel">
+      <button class="panel-head" @click="toggleSection('idiomas')">
+        <div><h2>Idiomas</h2><p>Nivel de idioma para CV internacional</p></div>
+        <span>{{ sectionOpen.idiomas ? 'Ocultar' : 'Mostrar' }}</span>
+      </button>
+      <div v-show="sectionOpen.idiomas" class="panel-body">
+        <div v-if="!profile.languages.length" class="empty-state"><p>Aun no agregaste idiomas.</p><button class="btn-ghost" @click="addLanguage">Agregar primer idioma</button></div>
+        <div v-for="(lang, i) in profile.languages" :key="lang._id" class="row-card">
+          <input v-model="lang.name" class="input" placeholder="Idioma" />
+          <select v-model="lang.level" class="input"><option v-for="lvl in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'Native']" :key="lvl">{{ lvl }}</option></select>
+          <button class="icon-btn danger" @click="removeLanguage(i)">?</button>
+        </div>
+        <button class="btn-ghost" @click="addLanguage">Agregar idioma</button>
       </div>
-      <input v-model="pr.name" placeholder="Project title" class="input"/>
-      <input v-model="pr.date" type="date" class="input"/>
-      <input v-model="pr.technologies" placeholder="Technologies (comma separated)" class="input"/>
-      <textarea v-model="pr.description" placeholder="Description" class="textarea"/>
-    </div>
-    <button @click="addProject" class="btn mb-4">Add Project</button>
+    </section>
 
-    <!-- Import / CV -->
-    <div class="my-4">
-      <button @click="importText" class="btn">Import LinkedIn Text</button>
-      <input type="file" accept="application/pdf" @change="uploadPdf" class="ml-2"/>
-    </div>
+    <section id="section-experiencia" class="panel">
+      <button class="panel-head" @click="toggleSection('experiencia')">
+        <div><h2>Experiencia</h2><p>Arrastra para reordenar, edita tecnologias y logros por bloque</p></div>
+        <span>{{ sectionOpen.experiencia ? 'Ocultar' : 'Mostrar' }}</span>
+      </button>
+      <div v-show="sectionOpen.experiencia" class="panel-body">
+        <div v-if="!profile.experiences.length" class="empty-state"><p>Aun no agregaste experiencias.</p><button class="btn-ghost" @click="addExperience">Agregar primera experiencia</button></div>
 
-    <button @click="save" class="btn">Save Profile</button>
+        <article v-for="(exp, i) in profile.experiences" :key="exp._id" class="card" draggable="true" @dragstart="onExperienceDragStart(i)" @dragover.prevent @drop="onExperienceDrop(i)">
+          <div class="card-head"><strong>Experiencia {{ i + 1 }}</strong><div class="card-actions"><span class="drag-handle">Arrastrar</span><button class="icon-btn danger" @click="removeExperience(i)">?</button></div></div>
+          <div class="form-grid">
+            <div class="field"><label>Titulo</label><input v-model="exp.title" class="input" placeholder="Frontend Developer" /><small v-if="getExperienceErrors(exp).title" class="error-inline">{{ getExperienceErrors(exp).title }}</small></div>
+            <div class="field"><label>Empresa</label><input v-model="exp.company" class="input" placeholder="Nombre de la empresa" /><small v-if="getExperienceErrors(exp).company" class="error-inline">{{ getExperienceErrors(exp).company }}</small></div>
+            <div class="field"><label>Ubicacion</label><input v-model="exp.location" class="input" placeholder="Ciudad / Remoto" /></div>
+            <div class="field"><label>Modalidad</label><select v-model="exp.modality" class="input"><option>On-site</option><option>Remote</option><option>Hybrid</option></select></div>
+            <div class="field"><label>Fecha inicio</label><input v-model="exp.startDate" type="date" class="input" /><small v-if="getExperienceErrors(exp).startDate" class="error-inline">{{ getExperienceErrors(exp).startDate }}</small></div>
+            <div class="field"><label>Fecha fin</label><input v-if="!exp.isCurrent" v-model="exp.endDate" type="date" class="input" /><input v-else disabled class="input" value="Actual" /><small v-if="getExperienceErrors(exp).endDate" class="error-inline">{{ getExperienceErrors(exp).endDate }}</small></div>
+          </div>
+          <label class="checkbox-row"><input v-model="exp.isCurrent" type="checkbox" />Actualmente trabajo aqui</label>
+          <div class="field"><label>Descripcion</label><textarea v-model="exp.description" class="textarea" placeholder="Responsabilidades y contexto" /></div>
+          <div class="sub-block">
+            <h4>Tecnologias usadas</h4>
+            <input v-model="technologyDrafts[i]" class="input" placeholder="Escribe una tecnologia y presiona Enter" @keyup.enter="addTechnology(i)" />
+            <div class="chip-wrap">
+              <span v-for="(tech, t) in exp.technologies" :key="`tech-${t}`" class="chip">
+                <template v-if="editingTechnology && editingTechnology.expIndex === i && editingTechnology.techIndex === t">
+                  <input v-model="technologyEditDraft" class="chip-input" @keyup.enter="saveEditedTechnology(i, t)" />
+                  <button class="chip-btn" @click="saveEditedTechnology(i, t)">Guardar</button>
+                  <button class="chip-btn" @click="cancelEditTechnology">Cancelar</button>
+                </template>
+                <template v-else>
+                  <span class="chip-text">{{ tech }}</span><button class="chip-btn" @click="startEditTechnology(i, t)">Editar</button><button class="chip-btn danger" @click="removeTechnology(i, t)">?</button>
+                </template>
+              </span>
+            </div>
+          </div>
+          <div class="sub-block">
+            <h4>Logros clave</h4>
+            <div v-for="(ach, a) in exp.achievements" :key="`ach-${a}`" class="row-card">
+              <input v-model="exp.achievements[a]" class="input" placeholder="Ejemplo: aumente conversion en 30%" />
+              <button class="icon-btn danger" @click="removeAchievement(i, a)">?</button>
+            </div>
+            <button class="btn-ghost" @click="exp.achievements.push('')">Agregar logro</button>
+          </div>
+        </article>
+        <button class="btn-ghost" @click="addExperience">Agregar experiencia</button>
+      </div>
+    </section>
+
+    <section id="section-educacion" class="panel">
+      <button class="panel-head" @click="toggleSection('educacion')"><div><h2>Educacion</h2><p>Formacion academica principal</p></div><span>{{ sectionOpen.educacion ? 'Ocultar' : 'Mostrar' }}</span></button>
+      <div v-show="sectionOpen.educacion" class="panel-body">
+        <div v-for="(edu, i) in profile.educations" :key="edu._id" class="card">
+          <div class="card-head"><strong>Educacion {{ i + 1 }}</strong><button class="icon-btn danger" @click="removeEducation(i)">?</button></div>
+          <div class="form-grid">
+            <div class="field"><label>Institucion</label><input v-model="edu.school" class="input" placeholder="Universidad" /></div>
+            <div class="field"><label>Titulo</label><input v-model="edu.degree" class="input" placeholder="Ingenieria..." /></div>
+            <div class="field"><label>Anio</label><input v-model="edu.year" class="input" placeholder="2023" /></div>
+            <div class="field"><label>Ubicacion</label><input v-model="edu.location" class="input" placeholder="Ciudad, Pais" /></div>
+          </div>
+        </div>
+        <button class="btn-ghost" @click="addEducation">Agregar educacion</button>
+      </div>
+    </section>
+
+    <section id="section-premios" class="panel">
+      <button class="panel-head" @click="toggleSection('premios')"><div><h2>Premios</h2><p>Reconocimientos y certificaciones</p></div><span>{{ sectionOpen.premios ? 'Ocultar' : 'Mostrar' }}</span></button>
+      <div v-show="sectionOpen.premios" class="panel-body">
+        <div v-for="(aw, i) in profile.awards" :key="aw._id" class="card">
+          <div class="card-head"><strong>Premio {{ i + 1 }}</strong><button class="icon-btn danger" @click="removeAward(i)">?</button></div>
+          <div class="form-grid">
+            <div class="field"><label>Titulo</label><input v-model="aw.title" class="input" placeholder="Premio" /></div>
+            <div class="field"><label>Emisor</label><input v-model="aw.issuer" class="input" placeholder="Organizacion" /></div>
+            <div class="field"><label>Fecha</label><input v-model="aw.date" type="date" class="input" /></div>
+          </div>
+          <div class="field"><label>Detalles</label><textarea v-model="aw.details" class="textarea" placeholder="Detalle del reconocimiento" /></div>
+        </div>
+        <button class="btn-ghost" @click="addAward">Agregar premio</button>
+      </div>
+    </section>
+
+    <section id="section-proyectos" class="panel">
+      <button class="panel-head" @click="toggleSection('proyectos')"><div><h2>Proyectos</h2><p>Portafolio profesional (arrastrable)</p></div><span>{{ sectionOpen.proyectos ? 'Ocultar' : 'Mostrar' }}</span></button>
+      <div v-show="sectionOpen.proyectos" class="panel-body">
+        <div v-if="!profile.projects.length" class="empty-state"><p>Aun no agregaste proyectos.</p><button class="btn-ghost" @click="addProject">Agregar primer proyecto</button></div>
+
+        <article v-for="(project, i) in profile.projects" :key="project._id" class="card" draggable="true" @dragstart="onProjectDragStart(i)" @dragover.prevent @drop="onProjectDrop(i)">
+          <div class="card-head"><strong>Proyecto {{ i + 1 }}</strong><div class="card-actions"><span class="drag-handle">Arrastrar</span><button class="icon-btn danger" @click="removeProject(i)">?</button></div></div>
+          <div class="form-grid">
+            <div class="field"><label>Nombre</label><input v-model="project.name" class="input" placeholder="Nombre del proyecto" /></div>
+            <div class="field"><label>Fecha</label><input v-model="project.date" type="date" class="input" /></div>
+            <div class="field"><label>Rol</label><input v-model="project.role" class="input" placeholder="Rol en el proyecto" /></div>
+            <div class="field"><label>Tecnologias</label><input v-model="project.technologies" class="input" placeholder="React, Node.js, ..." /></div>
+          </div>
+          <div class="field"><label>Descripcion</label><textarea v-model="project.description" class="textarea" placeholder="Descripcion breve del impacto" /></div>
+        </article>
+        <button class="btn-ghost" @click="addProject">Agregar proyecto</button>
+      </div>
+    </section>
+
+    <section id="section-importacion" class="panel">
+      <button class="panel-head" @click="toggleSection('importacion')"><div><h2>Importacion y CV</h2><p>Herramientas de carga rapida de informacion</p></div><span>{{ sectionOpen.importacion ? 'Ocultar' : 'Mostrar' }}</span></button>
+      <div v-show="sectionOpen.importacion" class="panel-body">
+        <div class="import-row"><button class="btn-ghost" @click="importText">Importar texto de LinkedIn</button><input type="file" accept="application/pdf" @change="uploadPdf" /></div>
+      </div>
+    </section>
+
+    <transition name="fade"><div v-if="toast.visible" class="toast" :class="toast.type">{{ toast.message }}</div></transition>
   </div>
 </template>
 
 <style scoped>
-.input{display:block;width:100%;margin-bottom:.5rem;padding:.5rem;border:1px solid #ccc;border-radius:4px}
-.textarea{width:100%;margin-bottom:.5rem;padding:.5rem;border:1px solid #ccc;border-radius:4px}
-.btn{background:#007bff;color:#fff;padding:.5rem 1rem;border:none;border-radius:4px;transition:background .2s}
-.btn:hover{background:#0069d9}
-.tag{background:#cce5ff;padding:.3rem .6rem;margin:.2rem;border-radius:.3rem;display:inline-flex;align-items:center}
-.skill-list{display:flex;flex-wrap:wrap;gap:.35rem}
-.skill-edit-input{display:inline-block;width:140px;margin:0 .35rem;padding:.2rem .35rem;border:1px solid #9ab8df;border-radius:4px;background:#fff}
-.skill-action{margin-left:.35rem;font-size:.75rem;color:#0b4b8f}
-.skill-action:hover{text-decoration:underline}
-.skill-delete{color:#b42318}
-.achievement-row{display:flex;align-items:center;gap:.5rem}
-.achievement-input{margin-bottom:0}
-.achievement-delete{display:inline-flex;align-items:center;justify-content:center;height:1.5rem;width:1.5rem;border-radius:9999px;border:1px solid #f1b6b0;font-size:.85rem;color:#b42318;background:#fff}
-.achievement-delete:hover{background:#fee4e2;border-color:#f19990}
-.card{border:1px solid #ccc;padding:1rem;margin:.5rem 0;border-radius:4px}
-.section{font-weight:600;margin-top:1.2rem}
-.lang-row{display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem}
+.profile-page { max-width: 1000px; margin: 0 auto; padding-bottom: 4rem; }
+.save-bar { position: sticky; top: 4rem; z-index: 30; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; background: #ffffffeb; backdrop-filter: blur(8px); border: 1px solid #e2e8f0; border-radius: 14px; padding: 0.9rem 1rem; margin-bottom: 1rem; }
+.page-title { margin: 0; font-size: 1.35rem; font-weight: 700; color: #0f172a; }
+.page-subtitle { margin: 0.2rem 0 0; color: #64748b; font-size: 0.9rem; }
+.save-actions { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; }
+.save-state { font-size: 0.85rem; color: #475569; background: #f1f5f9; border-radius: 999px; padding: 0.25rem 0.6rem; }
+.save-state.dirty { background: #fff7ed; color: #9a3412; }
+.autosave-toggle { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: #334155; }
+.btn-primary { border: none; border-radius: 10px; padding: 0.55rem 0.95rem; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; font-weight: 600; cursor: pointer; }
+.btn-primary:hover { filter: brightness(1.05); }
+.panel { border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; margin-bottom: 1rem; }
+.panel-head { width: 100%; border: none; background: transparent; display: flex; align-items: center; justify-content: space-between; padding: 1rem 1rem 0.9rem; text-align: left; cursor: pointer; }
+.panel-head h2 { margin: 0; font-size: 1.05rem; color: #0f172a; }
+.panel-head p { margin: 0.2rem 0 0; color: #64748b; font-size: 0.85rem; }
+.panel-body { padding: 0 1rem 1rem; }
+.progress-wrap { margin-bottom: 0.8rem; }
+.progress-label { display: flex; align-items: baseline; gap: 0.4rem; margin-bottom: 0.35rem; color: #334155; }
+.progress-bar { width: 100%; height: 10px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.progress-fill { height: 100%; background: linear-gradient(90deg, #10b981, #22c55e); transition: width 0.3s ease; }
+.checklist { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.6rem; }
+.check-item { border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 10px; padding: 0.6rem; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 0.2rem; }
+.check-item.done { border-color: #86efac; background: #f0fdf4; }
+.check-item span { font-size: 0.75rem; color: #64748b; }
+.check-item.done span { color: #166534; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+.field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
+.field.compact { margin-bottom: 0.4rem; }
+.field label { font-size: 0.85rem; font-weight: 600; color: #334155; }
+.field small { font-size: 0.75rem; color: #64748b; }
+.error-inline { color: #b42318; }
+.input, .textarea, select.input { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.55rem 0.7rem; font-size: 0.9rem; background: #fff; }
+.input:focus, .textarea:focus, select.input:focus { outline: none; border-color: #60a5fa; box-shadow: 0 0 0 3px #bfdbfe88; }
+.textarea { min-height: 92px; resize: vertical; }
+.checkbox-row { display: inline-flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; color: #334155; font-size: 0.9rem; }
+.chip-wrap { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { display: inline-flex; align-items: center; gap: 0.35rem; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 999px; padding: 0.28rem 0.55rem; transition: transform 0.18s ease, box-shadow 0.18s ease; }
+.chip:hover { transform: translateY(-1px); box-shadow: 0 4px 12px #bfdbfe66; }
+.chip-input { width: 130px; border: 1px solid #93c5fd; border-radius: 8px; padding: 0.2rem 0.35rem; font-size: 0.8rem; }
+.chip-btn { border: none; background: transparent; color: #1d4ed8; font-size: 0.76rem; cursor: pointer; }
+.chip-btn.danger { color: #b42318; }
+.row-card { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: center; margin-bottom: 0.55rem; }
+.card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 0.85rem; margin-bottom: 0.85rem; background: #fafcff; }
+.card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem; }
+.card-actions { display: inline-flex; align-items: center; gap: 0.45rem; }
+.drag-handle { font-size: 0.75rem; color: #64748b; padding: 0.2rem 0.5rem; border-radius: 999px; border: 1px dashed #cbd5e1; }
+.sub-block { margin-top: 0.7rem; padding-top: 0.65rem; border-top: 1px dashed #dbeafe; }
+.sub-block h4 { margin: 0 0 0.45rem; font-size: 0.9rem; color: #0f172a; }
+.empty-state { border: 1px dashed #cbd5e1; border-radius: 10px; padding: 0.8rem; margin-bottom: 0.8rem; background: #f8fafc; }
+.empty-state p { margin: 0 0 0.45rem; color: #475569; }
+.btn-ghost { border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.45rem 0.7rem; background: #fff; color: #334155; cursor: pointer; }
+.btn-ghost:hover { background: #f8fafc; }
+.icon-btn { border: 1px solid #cbd5e1; border-radius: 999px; width: 1.75rem; height: 1.75rem; display: inline-flex; align-items: center; justify-content: center; background: #fff; cursor: pointer; }
+.icon-btn.danger { border-color: #fecaca; color: #b42318; }
+.icon-btn.danger:hover { background: #fef2f2; }
+.import-row { display: grid; grid-template-columns: 1fr auto; gap: 0.7rem; align-items: center; }
+.toast { position: fixed; right: 1rem; bottom: 1rem; border-radius: 10px; padding: 0.65rem 0.8rem; color: #fff; z-index: 60; box-shadow: 0 10px 25px #00000022; }
+.toast.success { background: #15803d; }
+.toast.error { background: #b42318; }
+.fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+@media (max-width: 900px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .save-bar { top: 3.8rem; }
+  .import-row { grid-template-columns: 1fr; }
+}
 </style>
