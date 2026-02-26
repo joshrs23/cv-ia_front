@@ -6,6 +6,9 @@ const errorMessage = ref('');
 const successMessage = ref('');
 const editingSkillIndex = ref<number | null>(null);
 const skillDraft = ref('');
+const technologyDrafts = reactive<Record<number, string>>({});
+const editingTechnology = ref<{ expIndex:number; techIndex:number } | null>(null);
+const technologyEditDraft = ref('');
 
 /* --- Reactive profile --- */
 const profile = reactive<any>({
@@ -117,6 +120,53 @@ const saveEditedSkill = async (i:number) => {
     profile.skills[i] = previous;
     errorMessage.value = err?.data?.message || err?.message || 'Failed to update skill';
   }
+};
+
+const addTechnology = (expIndex:number) => {
+  const value = (technologyDrafts[expIndex] || '').trim();
+  if (!value) return;
+  if (!Array.isArray(profile.experiences[expIndex].technologies)) {
+    profile.experiences[expIndex].technologies = [];
+  }
+  profile.experiences[expIndex].technologies.push(value);
+  technologyDrafts[expIndex] = '';
+};
+
+const startEditTechnology = (expIndex:number, techIndex:number) => {
+  editingTechnology.value = { expIndex, techIndex };
+  technologyEditDraft.value = profile.experiences[expIndex].technologies[techIndex] || '';
+};
+
+const cancelEditTechnology = () => {
+  editingTechnology.value = null;
+  technologyEditDraft.value = '';
+};
+
+const saveEditedTechnology = async (expIndex:number, techIndex:number) => {
+  const value = technologyEditDraft.value.trim();
+  if (!value) {
+    errorMessage.value = 'Technology cannot be empty.';
+    return;
+  }
+
+  const previous = profile.experiences[expIndex].technologies[techIndex];
+  profile.experiences[expIndex].technologies[techIndex] = value;
+  editingTechnology.value = null;
+  technologyEditDraft.value = '';
+  errorMessage.value = '';
+  successMessage.value = '';
+
+  try {
+    await persistProfile();
+    successMessage.value = 'Technology updated successfully.';
+  } catch (err:any) {
+    profile.experiences[expIndex].technologies[techIndex] = previous;
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to update technology';
+  }
+};
+
+const removeTechnology = (expIndex:number, techIndex:number) => {
+  profile.experiences[expIndex].technologies.splice(techIndex, 1);
 };
 
 /* --- Save profile --- */
@@ -245,13 +295,29 @@ const uploadPdf = async (e:Event)=>{
 
       <label class="font-semibold mt-2">Technologies used</label>
       <input
-        v-for="(tech, t) in exp.technologies"
-        :key="'tech-' + t"
-        v-model="exp.technologies[t]"
-        placeholder="e.g., Node.js"
+        v-model="technologyDrafts[i]"
+        @keyup.enter="addTechnology(i)"
+        placeholder="Type a technology and press Enter"
         class="input"
       />
-      <button class="text-sm text-blue-600" @click="exp.technologies.push('')">+ Add Tech</button>
+      <div class="skill-list">
+        <span v-for="(tech, t) in exp.technologies" :key="'tech-' + t" class="tag">
+          <template v-if="editingTechnology && editingTechnology.expIndex === i && editingTechnology.techIndex === t">
+            <input
+              v-model="technologyEditDraft"
+              class="skill-edit-input"
+              @keyup.enter="saveEditedTechnology(i, t)"
+            />
+            <button class="skill-action" @click="saveEditedTechnology(i, t)">Save</button>
+            <button class="skill-action" @click="cancelEditTechnology">Cancel</button>
+          </template>
+          <template v-else>
+            {{ tech }}
+            <button class="skill-action" @click="startEditTechnology(i, t)">Edit</button>
+            <button class="skill-action skill-delete" @click="removeTechnology(i, t)">X</button>
+          </template>
+        </span>
+      </div>
 
       <label class="font-semibold mt-2">Key Achievements</label>
       <input
