@@ -2,6 +2,8 @@
 import { v4 as uuid } from 'uuid';
 
 const { $config } = useNuxtApp();
+const errorMessage = ref('');
+const successMessage = ref('');
 
 /* ─── Reactive profile ───────────────────────────────────── */
 const profile = reactive<any>({
@@ -15,35 +17,42 @@ const profile = reactive<any>({
 /* ─── Token + carga ──────────────────────────────────────── */
 let token:string|null = null;
 
-onMounted(async () => {
-  if (!process.client) return;
-  token = localStorage.getItem('token');
-  if (!token) return navigateTo('/login');
-
+const loadProfile = async () => {
+  if (!token) return;
   const res:any = await $fetch(`${$config.public.apiBase}/users/me`, {
     headers:{ Authorization:`Bearer ${token}` }
   });
 
-  if (res.success) {
+  if (!res.success) {
+    navigateTo('/login');
+    return;
+  }
 
-    Object.assign(profile, res.user);
-    profile.experiences.forEach((exp:any) => {
+  Object.assign(profile, res.user);
+  profile.experiences.forEach((exp:any) => {
     if (exp.startDate) exp.startDate = exp.startDate.slice(0, 10);
     if (exp.endDate)   exp.endDate   = exp.endDate.slice(0, 10);
-    });
-    profile.educations.forEach((edu:any) => {
-      if (edu.year && edu.year.length > 4) edu.year = edu.year.slice(0, 4);
-    });
-    profile.awards.forEach((aw:any) => {
-      if (aw.date) aw.date = aw.date.slice(0, 10);
-    });
-    profile.projects.forEach((pr:any) => {
-      if (pr.date) pr.date = pr.date.slice(0, 10);
-    });
+  });
+  profile.educations.forEach((edu:any) => {
+    if (edu.year && edu.year.length > 4) edu.year = edu.year.slice(0, 4);
+  });
+  profile.awards.forEach((aw:any) => {
+    if (aw.date) aw.date = aw.date.slice(0, 10);
+  });
+  profile.projects.forEach((pr:any) => {
+    if (pr.date) pr.date = pr.date.slice(0, 10);
+  });
+};
+
+onMounted(async () => {
+  if (!process.client) return;
+  token = localStorage.getItem('token');
+  if (!token) return navigateTo('/login');
+  try {
+    await loadProfile();
+  } catch (err:any) {
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to load profile';
   }
-  else{
-    navigateTo('/login');
-  } 
 });
 
 /* ─── Helpers add ────────────────────────────────────────── */
@@ -69,43 +78,66 @@ const removeProject = (i:number)=> profile.projects.splice(i,1);
 /* ─── Guardar perfil ─────────────────────────────────────── */
 const save = async () => {
   if (!token) return;
-  await $fetch(`${$config.public.apiBase}/users/update`, {
-    method:'POST',
-    body:profile,
-    headers:{ Authorization:`Bearer ${token}` }
-  });
-  navigateTo('/dashboard');
+  errorMessage.value = '';
+  successMessage.value = '';
+  try {
+    await $fetch(`${$config.public.apiBase}/users/update`, {
+      method:'POST',
+      body:profile,
+      headers:{ Authorization:`Bearer ${token}` }
+    });
+    successMessage.value = 'Profile saved successfully.';
+    navigateTo('/dashboard');
+  } catch (err:any) {
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to save profile';
+  }
 };
 
 /* ─── Import & upload CV ─────────────────────────────────── */
 const importText = async () => {
   if (!token) return;
+  errorMessage.value = '';
+  successMessage.value = '';
   const txt = prompt('Paste your LinkedIn text:');
   if (!txt) return;
-  await $fetch(`${$config.public.apiBase}/users/import`, {
-    method:'POST',
-    body:{ linkedinText:txt },
-    headers:{ Authorization:`Bearer ${token}` }
-  });
-  location.reload();
+  try {
+    await $fetch(`${$config.public.apiBase}/users/import`, {
+      method:'POST',
+      body:{ linkedinText:txt },
+      headers:{ Authorization:`Bearer ${token}` }
+    });
+    await loadProfile();
+    successMessage.value = 'LinkedIn data imported successfully.';
+  } catch (err:any) {
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to import LinkedIn data';
+  }
 };
 
 const uploadPdf = async (e:Event)=>{
   const file = (e.target as HTMLInputElement).files?.[0];
   if (!file || !token) return;
+  errorMessage.value = '';
+  successMessage.value = '';
   const fd = new FormData(); fd.append('cv', file);
-  await $fetch(`${$config.public.apiBase}/users/upload-cv`, {
-    method:'POST',
-    body:fd,
-    headers:{ Authorization:`Bearer ${token}` }
-  });
-  alert('PDF uploaded');
+  try {
+    await $fetch(`${$config.public.apiBase}/users/upload-cv`, {
+      method:'POST',
+      body:fd,
+      headers:{ Authorization:`Bearer ${token}` }
+    });
+    await loadProfile();
+    successMessage.value = 'PDF uploaded successfully.';
+  } catch (err:any) {
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to upload PDF';
+  }
 };
 </script>
 
 <template>
   <div class="max-w-3xl mx-auto">
     <h1 class="text-2xl font-bold mb-4">Complete your profile</h1>
+    <InlineNotice :message="errorMessage" type="error" />
+    <InlineNotice :message="successMessage" type="success" />
 
     <!-- Basic contact -->
     <input v-model="profile.linkedin" placeholder="LinkedIn URL" class="input"/>

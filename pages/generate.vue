@@ -13,6 +13,8 @@ const jd       = ref('')
 //const result   = reactive({ resume:'', coverLetter:'' })
 const result   = reactive({ resume:{}, coverLetter:{} })
 const entries  = ref([])
+const errorMessage = ref('')
+const successMessage = ref('')
 
 /* ╔═ 3. HISTORY CRUD ════════════════════════════════════════ */
 onMounted(loadHistory)
@@ -32,23 +34,34 @@ async function remove(id){
 
 /* ╔═ 4. GENERATE & SAVE ═════════════════════════════════════ */
 async function generate () {
-  const g = await $fetch(`${cfg.public.apiBase}/users/generate`,{
-    method:'POST', body:{ jobDescription: jd.value },
-    headers:{ Authorization:`Bearer ${token}` }
-  })
-  if (!g.success) return alert(g.message)
-  result.resume = g.resume; result.coverLetter = g.coverLetter
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    const g = await $fetch(`${cfg.public.apiBase}/users/generate`,{
+      method:'POST', body:{ jobDescription: jd.value },
+      headers:{ Authorization:`Bearer ${token}` }
+    })
+    if (!g.success) {
+      errorMessage.value = g.message || 'Failed to generate documents'
+      return
+    }
+    result.resume = g.resume
+    result.coverLetter = g.coverLetter
 
-  await $fetch(`${cfg.public.apiBase}/entries/add`,{
-    method:'POST',
-    body:{
-      company:company.value, position:position.value,
-      jobDescription: jd.value,
-      resume:g.resume, coverLetter:g.coverLetter
-    },
-    headers:{ Authorization:`Bearer ${token}` }
-  })
-  loadHistory()
+    await $fetch(`${cfg.public.apiBase}/entries/add`,{
+      method:'POST',
+      body:{
+        company:company.value, position:position.value,
+        jobDescription: jd.value,
+        resume:g.resume, coverLetter:g.coverLetter
+      },
+      headers:{ Authorization:`Bearer ${token}` }
+    })
+    successMessage.value = 'Documents generated successfully.'
+    loadHistory()
+  } catch (err) {
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to generate documents'
+  }
 }
 
 /* ╔═ 5. PDF GENERATION  – pure json, ATS-safe  ══════════════ */
@@ -372,6 +385,8 @@ function makePdf(jsPDF, docTitle, data){
 <template>
 <div class="max-w-3xl mx-auto">
   <h1 class="text-2xl font-bold mb-6">Generate ATS-friendly Resume &amp; Cover Letter</h1>
+  <InlineNotice :message="errorMessage" type="error" />
+  <InlineNotice :message="successMessage" type="success" />
 
   <input v-model="company"  placeholder="Company"  class="input">
   <input v-model="position" placeholder="Position" class="input">
