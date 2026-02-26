@@ -61,7 +61,21 @@ onMounted(async () => {
 });
 
 /* --- Helpers add --- */
-const addSkill   = (s:string)=>{ if(s) profile.skills.push(s); };
+const addSkill = async (s:string) => {
+  const value = (s || '').trim();
+  if (!value) return;
+  profile.skills.push(value);
+  errorMessage.value = '';
+  successMessage.value = '';
+
+  try {
+    await persistProfile();
+    successMessage.value = 'Skill added successfully.';
+  } catch (err:any) {
+    profile.skills.pop();
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to add skill';
+  }
+};
 const addLang    = () => profile.languages.push({ _id:uuid(), name:'', level:'B1' });
 const addExp     = () => profile.experiences.push({
   _id:uuid(), title:'', company:'', startDate:'', endDate:'',
@@ -73,7 +87,20 @@ const addAward   = () => profile.awards.push({ _id:uuid(), title:'', issuer:'', 
 const addProject = () => profile.projects.push({ _id:uuid(), name:'', description:'', technologies:'', date:'' });
 
 /* --- Helpers remove --- */
-const removeSkill   = (i:number)=> profile.skills.splice(i,1);
+const removeSkill = async (i:number) => {
+  const removed = profile.skills[i];
+  profile.skills.splice(i, 1);
+  errorMessage.value = '';
+  successMessage.value = '';
+
+  try {
+    await persistProfile();
+    successMessage.value = 'Skill removed successfully.';
+  } catch (err:any) {
+    profile.skills.splice(i, 0, removed);
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to remove skill';
+  }
+};
 const removeLang    = (i:number)=> profile.languages.splice(i,1);
 const removeExp     = (i:number)=> profile.experiences.splice(i,1);
 const removeEdu     = (i:number)=> profile.educations.splice(i,1);
@@ -122,7 +149,7 @@ const saveEditedSkill = async (i:number) => {
   }
 };
 
-const addTechnology = (expIndex:number) => {
+const addTechnology = async (expIndex:number) => {
   const value = (technologyDrafts[expIndex] || '').trim();
   if (!value) return;
   if (!Array.isArray(profile.experiences[expIndex].technologies)) {
@@ -130,6 +157,16 @@ const addTechnology = (expIndex:number) => {
   }
   profile.experiences[expIndex].technologies.push(value);
   technologyDrafts[expIndex] = '';
+  errorMessage.value = '';
+  successMessage.value = '';
+
+  try {
+    await persistProfile();
+    successMessage.value = 'Technology added successfully.';
+  } catch (err:any) {
+    profile.experiences[expIndex].technologies.pop();
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to add technology';
+  }
 };
 
 const startEditTechnology = (expIndex:number, techIndex:number) => {
@@ -165,8 +202,19 @@ const saveEditedTechnology = async (expIndex:number, techIndex:number) => {
   }
 };
 
-const removeTechnology = (expIndex:number, techIndex:number) => {
+const removeTechnology = async (expIndex:number, techIndex:number) => {
+  const removed = profile.experiences[expIndex].technologies[techIndex];
   profile.experiences[expIndex].technologies.splice(techIndex, 1);
+  errorMessage.value = '';
+  successMessage.value = '';
+
+  try {
+    await persistProfile();
+    successMessage.value = 'Technology removed successfully.';
+  } catch (err:any) {
+    profile.experiences[expIndex].technologies.splice(techIndex, 0, removed);
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to remove technology';
+  }
 };
 
 /* --- Save profile --- */
