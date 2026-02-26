@@ -4,8 +4,10 @@ import { v4 as uuid } from 'uuid';
 const { $config } = useNuxtApp();
 const errorMessage = ref('');
 const successMessage = ref('');
+const editingSkillIndex = ref<number | null>(null);
+const skillDraft = ref('');
 
-/* ─── Reactive profile ───────────────────────────────────── */
+/* --- Reactive profile --- */
 const profile = reactive<any>({
   linkedin:'', github:'', phone:'', location:'',
   about:'', skills:[],
@@ -14,7 +16,7 @@ const profile = reactive<any>({
   experiences:[], educations:[]
 });
 
-/* ─── Token + carga ──────────────────────────────────────── */
+/* --- Token + load --- */
 let token:string|null = null;
 
 const loadProfile = async () => {
@@ -55,19 +57,19 @@ onMounted(async () => {
   }
 });
 
-/* ─── Helpers add ────────────────────────────────────────── */
+/* --- Helpers add --- */
 const addSkill   = (s:string)=>{ if(s) profile.skills.push(s); };
-const addLang    = () => profile.languages .push({ _id:uuid(), name:'', level:'B1' });
+const addLang    = () => profile.languages.push({ _id:uuid(), name:'', level:'B1' });
 const addExp     = () => profile.experiences.push({
   _id:uuid(), title:'', company:'', startDate:'', endDate:'',
   description:'', location:'', modality:'On-site', isCurrent:false,
-  technologies: [],  achievements: []
+  technologies: [], achievements: []
 });
-const addEdu     = () => profile.educations .push({ _id:uuid(), school:'', degree:'', year:'', location:'' });
-const addAward   = () => profile.awards      .push({ _id:uuid(), title:'', issuer:'', date:'', details:'' });
-const addProject = () => profile.projects    .push({ _id:uuid(), name:'', description:'', technologies:'', date:'' });
+const addEdu     = () => profile.educations.push({ _id:uuid(), school:'', degree:'', year:'', location:'' });
+const addAward   = () => profile.awards.push({ _id:uuid(), title:'', issuer:'', date:'', details:'' });
+const addProject = () => profile.projects.push({ _id:uuid(), name:'', description:'', technologies:'', date:'' });
 
-/* ─── Helpers remove ─────────────────────────────────────── */
+/* --- Helpers remove --- */
 const removeSkill   = (i:number)=> profile.skills.splice(i,1);
 const removeLang    = (i:number)=> profile.languages.splice(i,1);
 const removeExp     = (i:number)=> profile.experiences.splice(i,1);
@@ -75,17 +77,55 @@ const removeEdu     = (i:number)=> profile.educations.splice(i,1);
 const removeAward   = (i:number)=> profile.awards.splice(i,1);
 const removeProject = (i:number)=> profile.projects.splice(i,1);
 
-/* ─── Guardar perfil ─────────────────────────────────────── */
+const startEditSkill = (i:number) => {
+  editingSkillIndex.value = i;
+  skillDraft.value = profile.skills[i] || '';
+};
+
+const cancelEditSkill = () => {
+  editingSkillIndex.value = null;
+  skillDraft.value = '';
+};
+
+const persistProfile = async () => {
+  if (!token) throw new Error('No active session');
+  await $fetch(`${$config.public.apiBase}/users/update`, {
+    method:'POST',
+    body:profile,
+    headers:{ Authorization:`Bearer ${token}` }
+  });
+};
+
+const saveEditedSkill = async (i:number) => {
+  const value = skillDraft.value.trim();
+  if (!value) {
+    errorMessage.value = 'Skill cannot be empty.';
+    return;
+  }
+
+  const previous = profile.skills[i];
+  profile.skills[i] = value;
+  editingSkillIndex.value = null;
+  skillDraft.value = '';
+  errorMessage.value = '';
+  successMessage.value = '';
+
+  try {
+    await persistProfile();
+    successMessage.value = 'Skill updated successfully.';
+  } catch (err:any) {
+    profile.skills[i] = previous;
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to update skill';
+  }
+};
+
+/* --- Save profile --- */
 const save = async () => {
   if (!token) return;
   errorMessage.value = '';
   successMessage.value = '';
   try {
-    await $fetch(`${$config.public.apiBase}/users/update`, {
-      method:'POST',
-      body:profile,
-      headers:{ Authorization:`Bearer ${token}` }
-    });
+    await persistProfile();
     successMessage.value = 'Profile saved successfully.';
     navigateTo('/dashboard');
   } catch (err:any) {
@@ -93,7 +133,7 @@ const save = async () => {
   }
 };
 
-/* ─── Import & upload CV ─────────────────────────────────── */
+/* --- Import & upload CV --- */
 const importText = async () => {
   if (!token) return;
   errorMessage.value = '';
@@ -118,7 +158,8 @@ const uploadPdf = async (e:Event)=>{
   if (!file || !token) return;
   errorMessage.value = '';
   successMessage.value = '';
-  const fd = new FormData(); fd.append('cv', file);
+  const fd = new FormData();
+  fd.append('cv', file);
   try {
     await $fetch(`${$config.public.apiBase}/users/upload-cv`, {
       method:'POST',
@@ -141,23 +182,36 @@ const uploadPdf = async (e:Event)=>{
 
     <!-- Basic contact -->
     <input v-model="profile.linkedin" placeholder="LinkedIn URL" class="input"/>
-    <input v-model="profile.github"   placeholder="GitHub URL"   class="input"/>
-    <input v-model="profile.phone"    placeholder="Phone"        class="input"/>
+    <input v-model="profile.github" placeholder="GitHub URL" class="input"/>
+    <input v-model="profile.phone" placeholder="Phone" class="input"/>
     <input v-model="profile.location" placeholder="City, State (e.g., Montreal, QC)" class="input"/>
     <textarea v-model="profile.about" placeholder="Professional Summary" class="textarea h-28"/>
 
     <!-- Skills -->
     <h3 class="section">Skills</h3>
-    <input @keyup.enter="addSkill(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value='';"
-           placeholder="Press enter to add skill" class="input"/>
-    <span
-      v-for="(s,i) in profile.skills"
-      :key="i"
-      class="tag"
-    >
-      {{ s }}
-      <button class="ml-1 text-xs" @click="removeSkill(i)">✖</button>
-    </span>
+    <input
+      @keyup.enter="addSkill(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value=''"
+      placeholder="Press enter to add skill"
+      class="input"
+    />
+    <div class="skill-list">
+      <span v-for="(s,i) in profile.skills" :key="i" class="tag">
+        <template v-if="editingSkillIndex === i">
+          <input
+            v-model="skillDraft"
+            class="skill-edit-input"
+            @keyup.enter="saveEditedSkill(i)"
+          />
+          <button class="skill-action" @click="saveEditedSkill(i)">Save</button>
+          <button class="skill-action" @click="cancelEditSkill">Cancel</button>
+        </template>
+        <template v-else>
+          {{ s }}
+          <button class="skill-action" @click="startEditSkill(i)">Edit</button>
+          <button class="skill-action skill-delete" @click="removeSkill(i)">X</button>
+        </template>
+      </span>
+    </div>
 
     <!-- Languages -->
     <h3 class="section">Languages</h3>
@@ -166,7 +220,7 @@ const uploadPdf = async (e:Event)=>{
       <select v-model="lang.level" class="input w-1/2">
         <option v-for="l in ['A1','A2','B1','B2','C1','C2','Native']" :key="l">{{ l }}</option>
       </select>
-      <button class="text-sm text-red-600" @click="removeLang(i)">✖</button>
+      <button class="text-sm text-red-600" @click="removeLang(i)">X</button>
     </div>
     <button @click="addLang" class="btn mb-4">Add Language</button>
 
@@ -174,10 +228,10 @@ const uploadPdf = async (e:Event)=>{
     <h3 class="section">Experience</h3>
     <div v-for="(exp,i) in profile.experiences" :key="exp._id" class="card">
       <div class="text-right mb-1">
-        <button class="text-red-600 text-sm" @click="removeExp(i)">Delete ✖</button>
+        <button class="text-red-600 text-sm" @click="removeExp(i)">Delete X</button>
       </div>
-      <input v-model="exp.title"   placeholder="Title"    class="input"/>
-      <input v-model="exp.company" placeholder="Company"  class="input"/>
+      <input v-model="exp.title" placeholder="Title" class="input"/>
+      <input v-model="exp.company" placeholder="Company" class="input"/>
       <input v-model="exp.location" placeholder="Location (city / remote)" class="input"/>
       <select v-model="exp.modality" class="input">
         <option>On-site</option><option>Remote</option><option>Hybrid</option>
@@ -188,24 +242,26 @@ const uploadPdf = async (e:Event)=>{
       <input v-model="exp.startDate" type="date" class="input"/>
       <input v-if="!exp.isCurrent" v-model="exp.endDate" type="date" class="input"/>
       <textarea v-model="exp.description" placeholder="Description" class="textarea"/>
-      <!-- Technologies -->
+
       <label class="font-semibold mt-2">Technologies used</label>
-      <input v-for="(tech, t) in exp.technologies"
-             :key="'tech-' + t"
-             v-model="exp.technologies[t]"
-             placeholder="e.g., Node.js"
-             class="input" />
+      <input
+        v-for="(tech, t) in exp.technologies"
+        :key="'tech-' + t"
+        v-model="exp.technologies[t]"
+        placeholder="e.g., Node.js"
+        class="input"
+      />
       <button class="text-sm text-blue-600" @click="exp.technologies.push('')">+ Add Tech</button>
 
-      <!-- Achievements -->
       <label class="font-semibold mt-2">Key Achievements</label>
-      <input v-for="(ach, a) in exp.achievements"
-             :key="'ach-' + a"
-             v-model="exp.achievements[a]"
-             placeholder="e.g., Improved performance by 30%"
-             class="input" />
+      <input
+        v-for="(ach, a) in exp.achievements"
+        :key="'ach-' + a"
+        v-model="exp.achievements[a]"
+        placeholder="e.g., Improved performance by 30%"
+        class="input"
+      />
       <button class="text-sm text-blue-600" @click="exp.achievements.push('')">+ Add Achievement</button>
-
     </div>
     <button @click="addExp" class="btn mb-4">Add Experience</button>
 
@@ -213,11 +269,11 @@ const uploadPdf = async (e:Event)=>{
     <h3 class="section">Education</h3>
     <div v-for="(edu,i) in profile.educations" :key="edu._id" class="card">
       <div class="text-right mb-1">
-        <button class="text-red-600 text-sm" @click="removeEdu(i)">Delete ✖</button>
+        <button class="text-red-600 text-sm" @click="removeEdu(i)">Delete X</button>
       </div>
       <input v-model="edu.school" placeholder="School" class="input"/>
       <input v-model="edu.degree" placeholder="Degree" class="input"/>
-      <input v-model="edu.year"   placeholder="Year"   class="input"/>
+      <input v-model="edu.year" placeholder="Year" class="input"/>
       <input v-model="edu.location" placeholder="City, Country (e.g. Montreal, Canada)" class="input"/>
     </div>
     <button @click="addEdu" class="btn mb-4">Add Education</button>
@@ -226,11 +282,11 @@ const uploadPdf = async (e:Event)=>{
     <h3 class="section">Awards</h3>
     <div v-for="(aw,i) in profile.awards" :key="aw._id" class="card">
       <div class="text-right mb-1">
-        <button class="text-red-600 text-sm" @click="removeAward(i)">Delete ✖</button>
+        <button class="text-red-600 text-sm" @click="removeAward(i)">Delete X</button>
       </div>
-      <input v-model="aw.title"  placeholder="Title"  class="input"/>
+      <input v-model="aw.title" placeholder="Title" class="input"/>
       <input v-model="aw.issuer" placeholder="Issuer" class="input"/>
-      <input v-model="aw.date"   type="date"          class="input"/>
+      <input v-model="aw.date" type="date" class="input"/>
       <textarea v-model="aw.details" placeholder="Details" class="textarea"/>
     </div>
     <button @click="addAward" class="btn mb-4">Add Award</button>
@@ -239,10 +295,10 @@ const uploadPdf = async (e:Event)=>{
     <h3 class="section">Projects</h3>
     <div v-for="(pr,i) in profile.projects" :key="pr._id" class="card">
       <div class="text-right mb-1">
-        <button class="text-red-600 text-sm" @click="removeProject(i)">Delete ✖</button>
+        <button class="text-red-600 text-sm" @click="removeProject(i)">Delete X</button>
       </div>
-      <input v-model="pr.name"  placeholder="Project title" class="input"/>
-      <input v-model="pr.date"  type="date" class="input"/>
+      <input v-model="pr.name" placeholder="Project title" class="input"/>
+      <input v-model="pr.date" type="date" class="input"/>
       <input v-model="pr.technologies" placeholder="Technologies (comma separated)" class="input"/>
       <textarea v-model="pr.description" placeholder="Description" class="textarea"/>
     </div>
@@ -263,7 +319,12 @@ const uploadPdf = async (e:Event)=>{
 .textarea{width:100%;margin-bottom:.5rem;padding:.5rem;border:1px solid #ccc;border-radius:4px}
 .btn{background:#007bff;color:#fff;padding:.5rem 1rem;border:none;border-radius:4px;transition:background .2s}
 .btn:hover{background:#0069d9}
-.tag{background:#cce5ff;padding:.3rem .6rem;margin:.2rem;border-radius:.3rem;display:inline-block}
+.tag{background:#cce5ff;padding:.3rem .6rem;margin:.2rem;border-radius:.3rem;display:inline-flex;align-items:center}
+.skill-list{display:flex;flex-wrap:wrap;gap:.35rem}
+.skill-edit-input{display:inline-block;width:140px;margin:0 .35rem;padding:.2rem .35rem;border:1px solid #9ab8df;border-radius:4px;background:#fff}
+.skill-action{margin-left:.35rem;font-size:.75rem;color:#0b4b8f}
+.skill-action:hover{text-decoration:underline}
+.skill-delete{color:#b42318}
 .card{border:1px solid #ccc;padding:1rem;margin:.5rem 0;border-radius:4px}
 .section{font-weight:600;margin-top:1.2rem}
 .lang-row{display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem}
