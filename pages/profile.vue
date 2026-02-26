@@ -5,7 +5,7 @@ const { $config } = useNuxtApp();
 
 const token = ref<string | null>(null);
 const isSaving = ref(false);
-const autoSaveEnabled = ref(false);
+const autoSaveEnabled = ref(true);
 const apiError = ref('');
 const lastSavedSnapshot = ref('');
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -18,8 +18,8 @@ const profile = reactive<any>({
 });
 
 const sectionOpen = reactive<Record<string, boolean>>({
-  resumen: true, contacto: true, skills: true, idiomas: false,
-  experiencia: true, educacion: false, premios: false, proyectos: false, importacion: false
+  summary: true, contact: true, skills: true, languages: false,
+  experience: true, education: false, awards: false, projects: false, import: false
 });
 
 const editingSkillIndex = ref<number | null>(null);
@@ -39,36 +39,36 @@ const showToast = (message: string, type: 'success' | 'error' = 'success') => {
 
 const snapshotProfile = () => JSON.stringify(profile);
 const isDirty = computed(() => snapshotProfile() !== lastSavedSnapshot.value);
-const saveStatus = computed(() => isSaving.value ? 'Guardando...' : (isDirty.value ? 'Cambios sin guardar' : 'Guardado'));
+const saveStatus = computed(() => isSaving.value ? 'Saving...' : (isDirty.value ? 'Unsaved Changes' : 'Saved'));
 
 const contactErrors = computed(() => {
   const errors: Record<string, string> = {};
   const urlRx = /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/.*)?$/i;
-  if (profile.linkedin && !urlRx.test(profile.linkedin)) errors.linkedin = 'Ingresa una URL valida de LinkedIn.';
-  if (profile.github && !urlRx.test(profile.github)) errors.github = 'Ingresa una URL valida de GitHub.';
-  if (profile.phone && profile.phone.replace(/\D/g, '').length < 7) errors.phone = 'Ingresa un telefono valido.';
-  if ((profile.about || '').trim().length > 0 && (profile.about || '').trim().length < 30) errors.about = 'El resumen debe tener al menos 30 caracteres.';
+  if (profile.linkedin && !urlRx.test(profile.linkedin)) errors.linkedin = 'Enter a valid LinkedIn URL.';
+  if (profile.github && !urlRx.test(profile.github)) errors.github = 'Enter a valid GitHub URL.';
+  if (profile.phone && profile.phone.replace(/\D/g, '').length < 7) errors.phone = 'Enter a valid phone number.';
+  if ((profile.about || '').trim().length > 0 && (profile.about || '').trim().length < 30) errors.about = 'Summary must be at least 30 characters.';
   return errors;
 });
 
 const getExperienceErrors = (exp: any) => {
   const errors: Record<string, string> = {};
-  if (!exp.title?.trim()) errors.title = 'El titulo es obligatorio.';
-  if (!exp.company?.trim()) errors.company = 'La empresa es obligatoria.';
-  if (!exp.startDate) errors.startDate = 'La fecha de inicio es obligatoria.';
-  if (!exp.isCurrent && !exp.endDate) errors.endDate = 'La fecha de fin es obligatoria.';
+  if (!exp.title?.trim()) errors.title = 'Title is required.';
+  if (!exp.company?.trim()) errors.company = 'Company is required.';
+  if (!exp.startDate) errors.startDate = 'Start date is required.';
+  if (!exp.isCurrent && !exp.endDate) errors.endDate = 'End date is required.';
   return errors;
 };
 
 const checklist = computed(() => {
   const items = [
-    { key: 'contacto', label: 'Contacto basico', done: Boolean(profile.location || profile.phone || profile.linkedin || profile.github) },
-    { key: 'skills', label: 'Al menos 3 skills', done: (profile.skills?.length || 0) >= 3 },
-    { key: 'experiencia', label: 'Al menos 1 experiencia', done: (profile.experiences?.length || 0) >= 1 },
-    { key: 'educacion', label: 'Al menos 1 educacion', done: (profile.educations?.length || 0) >= 1 },
-    { key: 'idiomas', label: 'Al menos 1 idioma', done: (profile.languages?.length || 0) >= 1 },
-    { key: 'proyectos', label: 'Al menos 1 proyecto', done: (profile.projects?.length || 0) >= 1 },
-    { key: 'resumen', label: 'Resumen profesional (>= 30 caracteres)', done: (profile.about || '').trim().length >= 30 }
+    { key: 'contact', label: 'Basic contact info', done: Boolean(profile.location || profile.phone || profile.linkedin || profile.github) },
+    { key: 'skills', label: 'At Least 3 Skills', done: (profile.skills?.length || 0) >= 3 },
+    { key: 'experience', label: 'At Least 1 Experience', done: (profile.experiences?.length || 0) >= 1 },
+    { key: 'education', label: 'At Least 1 Education', done: (profile.educations?.length || 0) >= 1 },
+    { key: 'languages', label: 'At Least 1 Language', done: (profile.languages?.length || 0) >= 1 },
+    { key: 'projects', label: 'At Least 1 Project', done: (profile.projects?.length || 0) >= 1 },
+    { key: 'summary', label: 'Professional summary (>= 30 characters)', done: (profile.about || '').trim().length >= 30 }
   ];
   const completed = items.filter(i => i.done).length;
   return { items, percent: Math.round((completed / items.length) * 100) };
@@ -92,7 +92,7 @@ const persistProfile = async (opts?: { silent?: boolean; toastMessage?: string }
     });
     lastSavedSnapshot.value = snapshotProfile();
     apiError.value = '';
-    if (!opts?.silent) showToast(opts?.toastMessage || 'Guardado correctamente.', 'success');
+    if (!opts?.silent) showToast(opts?.toastMessage || 'Saved correctamente.', 'success');
   } finally { isSaving.value = false; }
 };
 
@@ -103,10 +103,10 @@ const scheduleAutoSave = () => {
     if (!isDirty.value || isSaving.value) return;
     try {
       await persistProfile({ silent: true });
-      showToast('Guardado automatico', 'success');
+      showToast('Saved automatico', 'success');
     } catch (err: any) {
-      apiError.value = err?.data?.message || err?.message || 'Error al guardar automaticamente';
-      showToast('Error de guardado automatico', 'error');
+      apiError.value = err?.data?.message || err?.message || 'Auto-save failed';
+      showToast('Error de Saved automatico', 'error');
     }
   }, 1200);
 };
@@ -132,11 +132,11 @@ const saveProfileAndGoDashboard = async () => {
   if (!token.value) return;
   apiError.value = '';
   try {
-    await persistProfile({ toastMessage: 'Perfil guardado.' });
+    await persistProfile({ toastMessage: 'Profile saved.' });
     navigateTo('/dashboard');
   } catch (err: any) {
-    apiError.value = err?.data?.message || err?.message || 'No se pudo guardar el perfil';
-    showToast('No se pudo guardar', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not save profile';
+    showToast('Save failed', 'error');
   }
 };
 
@@ -146,11 +146,11 @@ const addSkill = async (value: string) => {
   profile.skills.push(clean);
   apiError.value = '';
   try {
-    await persistProfile({ toastMessage: 'Skill agregada.' });
+    await persistProfile({ toastMessage: 'Skill added.' });
   } catch (err: any) {
     profile.skills.pop();
-    apiError.value = err?.data?.message || err?.message || 'No se pudo agregar la skill';
-    showToast('No se pudo agregar la skill', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not add skill';
+    showToast('Could not add skill', 'error');
   }
 };
 
@@ -166,17 +166,17 @@ const cancelEditSkill = () => { editingSkillIndex.value = null; skillDraft.value
 
 const saveEditedSkill = async (index: number) => {
   const clean = skillDraft.value.trim();
-  if (!clean) { apiError.value = 'La skill no puede estar vacia.'; return; }
+  if (!clean) { apiError.value = 'Skill cannot be empty.'; return; }
   const previous = profile.skills[index];
   profile.skills[index] = clean;
   editingSkillIndex.value = null;
   skillDraft.value = '';
   try {
-    await persistProfile({ toastMessage: 'Skill actualizada.' });
+    await persistProfile({ toastMessage: 'Skill updated.' });
   } catch (err: any) {
     profile.skills[index] = previous;
-    apiError.value = err?.data?.message || err?.message || 'No se pudo actualizar la skill';
-    showToast('No se pudo actualizar la skill', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not update skill';
+    showToast('Could not update skill', 'error');
   }
 };
 
@@ -184,11 +184,11 @@ const removeSkill = async (index: number) => {
   const removed = profile.skills[index];
   profile.skills.splice(index, 1);
   try {
-    await persistProfile({ toastMessage: 'Skill eliminada.' });
+    await persistProfile({ toastMessage: 'Skill removed.' });
   } catch (err: any) {
     profile.skills.splice(index, 0, removed);
-    apiError.value = err?.data?.message || err?.message || 'No se pudo eliminar la skill';
-    showToast('No se pudo eliminar la skill', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not remove skill';
+    showToast('Could not remove skill', 'error');
   }
 };
 
@@ -216,11 +216,11 @@ const addTechnology = async (expIndex: number) => {
   profile.experiences[expIndex].technologies.push(clean);
   technologyDrafts[expIndex] = '';
   try {
-    await persistProfile({ toastMessage: 'Tecnologia agregada.' });
+    await persistProfile({ toastMessage: 'Technology added.' });
   } catch (err: any) {
     profile.experiences[expIndex].technologies.pop();
-    apiError.value = err?.data?.message || err?.message || 'No se pudo agregar la tecnologia';
-    showToast('No se pudo agregar la tecnologia', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not add technology';
+    showToast('Could not add technology', 'error');
   }
 };
 
@@ -232,17 +232,17 @@ const cancelEditTechnology = () => { editingTechnology.value = null; technologyE
 
 const saveEditedTechnology = async (expIndex: number, techIndex: number) => {
   const clean = technologyEditDraft.value.trim();
-  if (!clean) { apiError.value = 'La tecnologia no puede estar vacia.'; return; }
+  if (!clean) { apiError.value = 'Technology cannot be empty.'; return; }
   const previous = profile.experiences[expIndex].technologies[techIndex];
   profile.experiences[expIndex].technologies[techIndex] = clean;
   editingTechnology.value = null;
   technologyEditDraft.value = '';
   try {
-    await persistProfile({ toastMessage: 'Tecnologia actualizada.' });
+    await persistProfile({ toastMessage: 'Technology updated.' });
   } catch (err: any) {
     profile.experiences[expIndex].technologies[techIndex] = previous;
-    apiError.value = err?.data?.message || err?.message || 'No se pudo actualizar la tecnologia';
-    showToast('No se pudo actualizar la tecnologia', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not update technology';
+    showToast('Could not update technology', 'error');
   }
 };
 
@@ -250,11 +250,11 @@ const removeTechnology = async (expIndex: number, techIndex: number) => {
   const removed = profile.experiences[expIndex].technologies[techIndex];
   profile.experiences[expIndex].technologies.splice(techIndex, 1);
   try {
-    await persistProfile({ toastMessage: 'Tecnologia eliminada.' });
+    await persistProfile({ toastMessage: 'Technology removed.' });
   } catch (err: any) {
     profile.experiences[expIndex].technologies.splice(techIndex, 0, removed);
-    apiError.value = err?.data?.message || err?.message || 'No se pudo eliminar la tecnologia';
-    showToast('No se pudo eliminar la tecnologia', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not remove technology';
+    showToast('Could not remove technology', 'error');
   }
 };
 
@@ -262,27 +262,27 @@ const removeAchievement = async (expIndex: number, achievementIndex: number) => 
   const removed = profile.experiences[expIndex].achievements[achievementIndex];
   profile.experiences[expIndex].achievements.splice(achievementIndex, 1);
   try {
-    await persistProfile({ toastMessage: 'Logro eliminado.' });
+    await persistProfile({ toastMessage: 'Achievement removed.' });
   } catch (err: any) {
     profile.experiences[expIndex].achievements.splice(achievementIndex, 0, removed);
-    apiError.value = err?.data?.message || err?.message || 'No se pudo eliminar el logro';
-    showToast('No se pudo eliminar el logro', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not remove achievement';
+    showToast('Could not remove achievement', 'error');
   }
 };
 
 const importText = async () => {
   if (!token.value) return;
-  const text = prompt('Pega tu texto de LinkedIn:');
+  const text = prompt('Paste your LinkedIn text:');
   if (!text) return;
   try {
     await $fetch(`${$config.public.apiBase}/users/import`, {
       method: 'POST', body: { linkedinText: text }, headers: { Authorization: `Bearer ${token.value}` }
     });
     await loadProfile();
-    showToast('Datos de LinkedIn importados.');
+    showToast('LinkedIn data imported.');
   } catch (err: any) {
-    apiError.value = err?.data?.message || err?.message || 'No se pudo importar LinkedIn';
-    showToast('No se pudo importar', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not import LinkedIn';
+    showToast('Import failed', 'error');
   }
 };
 
@@ -296,10 +296,10 @@ const uploadPdf = async (event: Event) => {
       method: 'POST', body: formData, headers: { Authorization: `Bearer ${token.value}` }
     });
     await loadProfile();
-    showToast('PDF cargado correctamente.');
+    showToast('PDF uploaded successfully.');
   } catch (err: any) {
-    apiError.value = err?.data?.message || err?.message || 'No se pudo subir el PDF';
-    showToast('No se pudo subir el PDF', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not upload PDF';
+    showToast('Could not upload PDF', 'error');
   }
 };
 
@@ -320,11 +320,11 @@ const onExperienceDrop = async (toIndex: number) => {
   const previous = profile.experiences.slice();
   profile.experiences.splice(0, profile.experiences.length, ...moveItem(profile.experiences, fromIndex, toIndex));
   try {
-    await persistProfile({ toastMessage: 'Experiencias reordenadas.' });
+    await persistProfile({ toastMessage: 'experiences reordenadas.' });
   } catch (err: any) {
     profile.experiences.splice(0, profile.experiences.length, ...previous);
-    apiError.value = err?.data?.message || err?.message || 'No se pudo reordenar experiencias';
-    showToast('No se pudo reordenar', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not reorder experiences';
+    showToast('Could not reorder', 'error');
   }
 };
 
@@ -335,11 +335,11 @@ const onProjectDrop = async (toIndex: number) => {
   const previous = profile.projects.slice();
   profile.projects.splice(0, profile.projects.length, ...moveItem(profile.projects, fromIndex, toIndex));
   try {
-    await persistProfile({ toastMessage: 'Proyectos reordenados.' });
+    await persistProfile({ toastMessage: 'Projects Reordered.' });
   } catch (err: any) {
     profile.projects.splice(0, profile.projects.length, ...previous);
-    apiError.value = err?.data?.message || err?.message || 'No se pudo reordenar proyectos';
-    showToast('No se pudo reordenar', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not reorder projects';
+    showToast('Could not reorder', 'error');
   }
 };
 
@@ -348,7 +348,7 @@ onMounted(async () => {
   token.value = localStorage.getItem('token');
   if (!token.value) return navigateTo('/login');
   try { await loadProfile(); }
-  catch (err: any) { apiError.value = err?.data?.message || err?.message || 'No se pudo cargar el perfil'; }
+  catch (err: any) { apiError.value = err?.data?.message || err?.message || 'Could not load profile'; }
 });
 
 watch(profile, () => { scheduleAutoSave(); }, { deep: true });
@@ -358,71 +358,71 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
   <div class="profile-page">
     <header class="save-bar">
       <div>
-        <h1 class="page-title">Editar perfil</h1>
-        <p class="page-subtitle">Completa tu informacion para generar CVs mas precisos.</p>
+        <h1 class="page-title">Edit Profile</h1>
+        <p class="page-subtitle">Complete your information to generate better CVs.</p>
       </div>
       <div class="save-actions">
         <span class="save-state" :class="{ dirty: isDirty }">{{ saveStatus }}</span>
         <label class="autosave-toggle"><input v-model="autoSaveEnabled" type="checkbox" /><span>Autosave</span></label>
-        <button class="btn-primary" @click="saveProfileAndGoDashboard">Guardar y salir</button>
+        <button class="btn-primary" @click="saveProfileAndGoDashboard">Save and Exit</button>
       </div>
     </header>
 
     <InlineNotice v-if="apiError" :message="apiError" type="error" />
 
-    <section id="section-resumen" class="panel">
-      <button class="panel-head" @click="toggleSection('resumen')">
-        <div><h2>Completitud del perfil</h2><p>Progreso general y checklist accionable</p></div>
-        <span>{{ sectionOpen.resumen ? 'Ocultar' : 'Mostrar' }}</span>
+    <section id="section-summary" class="panel">
+      <button class="panel-head" @click="toggleSection('summary')">
+        <div><h2>Profile Completion</h2><p>Overall Progress and Actionable Checklist</p></div>
+        <span>{{ sectionOpen.summary ? 'Hide' : 'Show' }}</span>
       </button>
-      <div v-show="sectionOpen.resumen" class="panel-body">
+      <div v-show="sectionOpen.summary" class="panel-body">
         <div class="progress-wrap">
-          <div class="progress-label"><strong>{{ checklist.percent }}%</strong><span>completado</span></div>
+          <div class="progress-label"><strong>{{ checklist.percent }}%</strong><span>complete</span></div>
           <div class="progress-bar"><div class="progress-fill" :style="{ width: `${checklist.percent}%` }"></div></div>
         </div>
         <div class="checklist">
           <button v-for="item in checklist.items" :key="item.key" class="check-item" :class="{ done: item.done }" @click="openSection(item.key)">
-            <span>{{ item.done ? 'Listo' : 'Pendiente' }}</span><strong>{{ item.label }}</strong>
+            <span>{{ item.done ? 'Done' : 'Pending' }}</span><strong>{{ item.label }}</strong>
           </button>
         </div>
       </div>
     </section>
 
-    <section id="section-contacto" class="panel">
-      <button class="panel-head" @click="toggleSection('contacto')">
-        <div><h2>Contacto y resumen</h2><p>Datos base del perfil</p></div>
-        <span>{{ sectionOpen.contacto ? 'Ocultar' : 'Mostrar' }}</span>
+    <section id="section-contact" class="panel">
+      <button class="panel-head" @click="toggleSection('contact')">
+        <div><h2>Contact and Summary</h2><p>Profile Basics</p></div>
+        <span>{{ sectionOpen.contact ? 'Hide' : 'Show' }}</span>
       </button>
-      <div v-show="sectionOpen.contacto" class="panel-body">
+      <div v-show="sectionOpen.contact" class="panel-body">
         <div class="form-grid">
           <div class="field">
             <label for="linkedin">LinkedIn</label>
-            <input id="linkedin" v-model="profile.linkedin" class="input" placeholder="https://linkedin.com/in/tu-perfil" />
-            <small>URL publica de tu perfil profesional.</small>
+            <input id="linkedin" v-model="profile.linkedin" class="input" placeholder="https://linkedin.com/in/your-profile" />
+            <small>Public URL of your professional profile.</small>
             <small v-if="contactErrors.linkedin" class="error-inline">{{ contactErrors.linkedin }}</small>
           </div>
           <div class="field">
             <label for="github">GitHub</label>
-            <input id="github" v-model="profile.github" class="input" placeholder="https://github.com/tu-usuario" />
-            <small>Repositorio principal o perfil.</small>
+            <input id="github" v-model="profile.github" class="input" placeholder="https://github.com/your-username" />
+            <small>Main repository or profile URL.</small>
             <small v-if="contactErrors.github" class="error-inline">{{ contactErrors.github }}</small>
           </div>
           <div class="field">
-            <label for="phone">Telefono</label>
+            <label for="phone">Phone</label>
             <input id="phone" v-model="profile.phone" class="input" placeholder="+1 555 555 5555" />
-            <small>Incluye codigo de pais si aplica.</small>
+            <small>Include country code if needed.</small>
             <small v-if="contactErrors.phone" class="error-inline">{{ contactErrors.phone }}</small>
           </div>
           <div class="field">
-            <label for="location">Ubicacion</label>
-            <input id="location" v-model="profile.location" class="input" placeholder="Ciudad, Pais" />
-            <small>Ejemplo: Montreal, Canada.</small>
+            <label for="location">Location</label>
+            <input id="location" v-model="profile.location" class="input" placeholder="City, Country" />
+            <small>Example: Montreal, Canada.</small>
           </div>
         </div>
         <div class="field">
-          <label for="about">Resumen profesional</label>
-          <textarea id="about" v-model="profile.about" class="textarea" placeholder="Describe tu experiencia, enfoque y fortalezas" />
-          <small>Idealmente 2-4 lineas claras y concretas.</small>
+          <label for="about">Professional summary</label>
+          <textarea id="about" v-model="profile.about" class="textarea" placeholder="Describe your experience, focus, and strengths" />
+          <small>Ideally 2-4 clear and concise lines.</small>
           <small v-if="contactErrors.about" class="error-inline">{{ contactErrors.about }}</small>
         </div>
       </div>
@@ -430,21 +430,21 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
 
     <section id="section-skills" class="panel">
       <button class="panel-head" @click="toggleSection('skills')">
-        <div><h2>Skills</h2><p>Agrega, edita y elimina skills con guardado inmediato</p></div>
-        <span>{{ sectionOpen.skills ? 'Ocultar' : 'Mostrar' }}</span>
+        <div><h2>Skills</h2><p>Add, Edit, and Remove Skills with Instant Save</p></div>
+        <span>{{ sectionOpen.skills ? 'Hide' : 'Show' }}</span>
       </button>
       <div v-show="sectionOpen.skills" class="panel-body">
-        <div class="field compact"><label>Agregar skill</label><input class="input" placeholder="Escribe y presiona Enter" @keyup.enter="handleSkillEnter" /></div>
+        <div class="field compact"><label>Add Skill</label><input class="input" placeholder="Type and Press Enter" @keyup.enter="handleSkillEnter" /></div>
         <div class="chip-wrap">
           <span v-for="(skill, index) in profile.skills" :key="index" class="chip">
             <template v-if="editingSkillIndex === index">
               <input v-model="skillDraft" class="chip-input" @keyup.enter="saveEditedSkill(index)" />
-              <button class="chip-btn" @click="saveEditedSkill(index)">Guardar</button>
-              <button class="chip-btn" @click="cancelEditSkill">Cancelar</button>
+              <button class="chip-btn" @click="saveEditedSkill(index)">Save</button>
+              <button class="chip-btn" @click="cancelEditSkill">Cancel</button>
             </template>
             <template v-else>
               <span class="chip-text">{{ skill }}</span>
-              <button class="chip-btn" @click="startEditSkill(index)">Editar</button>
+              <button class="chip-btn" @click="startEditSkill(index)">Edit</button>
               <button class="chip-btn danger" @click="removeSkill(index)">&times;</button>
             </template>
           </span>
@@ -452,126 +452,126 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
       </div>
     </section>
 
-    <section id="section-idiomas" class="panel">
-      <button class="panel-head" @click="toggleSection('idiomas')">
-        <div><h2>Idiomas</h2><p>Nivel de idioma para CV internacional</p></div>
-        <span>{{ sectionOpen.idiomas ? 'Ocultar' : 'Mostrar' }}</span>
+    <section id="section-languages" class="panel">
+      <button class="panel-head" @click="toggleSection('languages')">
+        <div><h2>Languages</h2><p>Language Level for International CVs</p></div>
+        <span>{{ sectionOpen.languages ? 'Hide' : 'Show' }}</span>
       </button>
-      <div v-show="sectionOpen.idiomas" class="panel-body">
-        <div v-if="!profile.languages.length" class="empty-state"><p>Aun no agregaste idiomas.</p><button class="btn-ghost" @click="addLanguage">Agregar primer idioma</button></div>
+      <div v-show="sectionOpen.languages" class="panel-body">
+        <div v-if="!profile.languages.length" class="empty-state"><p>No languages added yet.</p><button class="btn-ghost" @click="addLanguage">Add First Language</button></div>
         <div v-for="(lang, i) in profile.languages" :key="lang._id" class="row-card">
-          <input v-model="lang.name" class="input" placeholder="Idioma" />
+          <input v-model="lang.name" class="input" placeholder="Language" />
           <select v-model="lang.level" class="input"><option v-for="lvl in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'Native']" :key="lvl">{{ lvl }}</option></select>
           <button class="icon-btn danger" @click="removeLanguage(i)">&times;</button>
         </div>
-        <button class="btn-ghost" @click="addLanguage">Agregar idioma</button>
+        <button class="btn-ghost" @click="addLanguage">Add Language</button>
       </div>
     </section>
 
-    <section id="section-experiencia" class="panel">
-      <button class="panel-head" @click="toggleSection('experiencia')">
-        <div><h2>Experiencia</h2><p>Arrastra para reordenar, edita tecnologias y logros por bloque</p></div>
-        <span>{{ sectionOpen.experiencia ? 'Ocultar' : 'Mostrar' }}</span>
+    <section id="section-experience" class="panel">
+      <button class="panel-head" @click="toggleSection('experience')">
+        <div><h2>Experience</h2><p>Drag to Reorder, Edit Technologies and Achievements by Block</p></div>
+        <span>{{ sectionOpen.experience ? 'Hide' : 'Show' }}</span>
       </button>
-      <div v-show="sectionOpen.experiencia" class="panel-body">
-        <div v-if="!profile.experiences.length" class="empty-state"><p>Aun no agregaste experiencias.</p><button class="btn-ghost" @click="addExperience">Agregar primera experiencia</button></div>
+      <div v-show="sectionOpen.experience" class="panel-body">
+        <div v-if="!profile.experiences.length" class="empty-state"><p>No experiences added yet.</p><button class="btn-ghost" @click="addExperience">Add First Experience</button></div>
 
         <article v-for="(exp, i) in profile.experiences" :key="exp._id" class="card" draggable="true" @dragstart="onExperienceDragStart(i)" @dragover.prevent @drop="onExperienceDrop(i)">
-          <div class="card-head"><strong>Experiencia {{ i + 1 }}</strong><div class="card-actions"><span class="drag-handle">Arrastrar</span><button class="icon-btn danger" @click="removeExperience(i)">&times;</button></div></div>
+          <div class="card-head"><strong>Experience {{ i + 1 }}</strong><div class="card-actions"><span class="drag-handle">Drag</span><button class="icon-btn danger" @click="removeExperience(i)">&times;</button></div></div>
           <div class="form-grid">
-            <div class="field"><label>Titulo</label><input v-model="exp.title" class="input" placeholder="Frontend Developer" /><small v-if="getExperienceErrors(exp).title" class="error-inline">{{ getExperienceErrors(exp).title }}</small></div>
-            <div class="field"><label>Empresa</label><input v-model="exp.company" class="input" placeholder="Nombre de la empresa" /><small v-if="getExperienceErrors(exp).company" class="error-inline">{{ getExperienceErrors(exp).company }}</small></div>
-            <div class="field"><label>Ubicacion</label><input v-model="exp.location" class="input" placeholder="Ciudad / Remoto" /></div>
-            <div class="field"><label>Modalidad</label><select v-model="exp.modality" class="input"><option>On-site</option><option>Remote</option><option>Hybrid</option></select></div>
-            <div class="field"><label>Fecha inicio</label><input v-model="exp.startDate" type="date" class="input" /><small v-if="getExperienceErrors(exp).startDate" class="error-inline">{{ getExperienceErrors(exp).startDate }}</small></div>
-            <div class="field"><label>Fecha fin</label><input v-if="!exp.isCurrent" v-model="exp.endDate" type="date" class="input" /><input v-else disabled class="input" value="Actual" /><small v-if="getExperienceErrors(exp).endDate" class="error-inline">{{ getExperienceErrors(exp).endDate }}</small></div>
+            <div class="field"><label>Title</label><input v-model="exp.title" class="input" placeholder="Frontend Developer" /><small v-if="getExperienceErrors(exp).title" class="error-inline">{{ getExperienceErrors(exp).title }}</small></div>
+            <div class="field"><label>Company</label><input v-model="exp.company" class="input" placeholder="Company Name" /><small v-if="getExperienceErrors(exp).company" class="error-inline">{{ getExperienceErrors(exp).company }}</small></div>
+            <div class="field"><label>Location</label><input v-model="exp.location" class="input" placeholder="City / Remote" /></div>
+            <div class="field"><label>Work Mode</label><select v-model="exp.modality" class="input"><option>On-site</option><option>Remote</option><option>Hybrid</option></select></div>
+            <div class="field"><label>Start Date</label><input v-model="exp.startDate" type="date" class="input" /><small v-if="getExperienceErrors(exp).startDate" class="error-inline">{{ getExperienceErrors(exp).startDate }}</small></div>
+            <div class="field"><label>End Date</label><input v-if="!exp.isCurrent" v-model="exp.endDate" type="date" class="input" /><input v-else disabled class="input" value="Current" /><small v-if="getExperienceErrors(exp).endDate" class="error-inline">{{ getExperienceErrors(exp).endDate }}</small></div>
           </div>
-          <label class="checkbox-row"><input v-model="exp.isCurrent" type="checkbox" />Actualmente trabajo aqui</label>
-          <div class="field"><label>Descripcion</label><textarea v-model="exp.description" class="textarea" placeholder="Responsabilidades y contexto" /></div>
+          <label class="checkbox-row"><input v-model="exp.isCurrent" type="checkbox" />I Currently Work Here</label>
+          <div class="field"><label>Description</label><textarea v-model="exp.description" class="textarea" placeholder="Responsibilities and context" /></div>
           <div class="sub-block">
-            <h4>Tecnologias usadas</h4>
-            <input v-model="technologyDrafts[i]" class="input" placeholder="Escribe una tecnologia y presiona Enter" @keyup.enter="addTechnology(i)" />
+            <h4>Technologies used</h4>
+            <input v-model="technologyDrafts[i]" class="input" placeholder="Type a technology and press Enter" @keyup.enter="addTechnology(i)" />
             <div class="chip-wrap">
               <span v-for="(tech, t) in exp.technologies" :key="`tech-${t}`" class="chip">
                 <template v-if="editingTechnology && editingTechnology.expIndex === i && editingTechnology.techIndex === t">
                   <input v-model="technologyEditDraft" class="chip-input" @keyup.enter="saveEditedTechnology(i, t)" />
-                  <button class="chip-btn" @click="saveEditedTechnology(i, t)">Guardar</button>
-                  <button class="chip-btn" @click="cancelEditTechnology">Cancelar</button>
+                  <button class="chip-btn" @click="saveEditedTechnology(i, t)">Save</button>
+                  <button class="chip-btn" @click="cancelEditTechnology">Cancel</button>
                 </template>
                 <template v-else>
-                  <span class="chip-text">{{ tech }}</span><button class="chip-btn" @click="startEditTechnology(i, t)">Editar</button><button class="chip-btn danger" @click="removeTechnology(i, t)">&times;</button>
+                  <span class="chip-text">{{ tech }}</span><button class="chip-btn" @click="startEditTechnology(i, t)">Edit</button><button class="chip-btn danger" @click="removeTechnology(i, t)">&times;</button>
                 </template>
               </span>
             </div>
           </div>
           <div class="sub-block">
-            <h4>Logros clave</h4>
+            <h4>Key Achievements</h4>
             <div v-for="(ach, a) in exp.achievements" :key="`ach-${a}`" class="row-card">
-              <input v-model="exp.achievements[a]" class="input" placeholder="Ejemplo: aumente conversion en 30%" />
+              <input v-model="exp.achievements[a]" class="input" placeholder="Example: Increased conversion by 30%" />
               <button class="icon-btn danger" @click="removeAchievement(i, a)">&times;</button>
             </div>
-            <button class="btn-ghost" @click="exp.achievements.push('')">Agregar logro</button>
+            <button class="btn-ghost" @click="exp.achievements.push('')">Add Achievement</button>
           </div>
         </article>
-        <button class="btn-ghost" @click="addExperience">Agregar experiencia</button>
+        <button class="btn-ghost" @click="addExperience">Add Experience</button>
       </div>
     </section>
 
-    <section id="section-educacion" class="panel">
-      <button class="panel-head" @click="toggleSection('educacion')"><div><h2>Educacion</h2><p>Formacion academica principal</p></div><span>{{ sectionOpen.educacion ? 'Ocultar' : 'Mostrar' }}</span></button>
-      <div v-show="sectionOpen.educacion" class="panel-body">
+    <section id="section-education" class="panel">
+      <button class="panel-head" @click="toggleSection('education')"><div><h2>Education</h2><p>Main Academic Background</p></div><span>{{ sectionOpen.education ? 'Hide' : 'Show' }}</span></button>
+      <div v-show="sectionOpen.education" class="panel-body">
         <div v-for="(edu, i) in profile.educations" :key="edu._id" class="card">
-          <div class="card-head"><strong>Educacion {{ i + 1 }}</strong><button class="icon-btn danger" @click="removeEducation(i)">&times;</button></div>
+          <div class="card-head"><strong>Education {{ i + 1 }}</strong><button class="icon-btn danger" @click="removeEducation(i)">&times;</button></div>
           <div class="form-grid">
-            <div class="field"><label>Institucion</label><input v-model="edu.school" class="input" placeholder="Universidad" /></div>
-            <div class="field"><label>Titulo</label><input v-model="edu.degree" class="input" placeholder="Ingenieria..." /></div>
-            <div class="field"><label>Anio</label><input v-model="edu.year" class="input" placeholder="2023" /></div>
-            <div class="field"><label>Ubicacion</label><input v-model="edu.location" class="input" placeholder="Ciudad, Pais" /></div>
+            <div class="field"><label>Institution</label><input v-model="edu.school" class="input" placeholder="University" /></div>
+            <div class="field"><label>Degree</label><input v-model="edu.degree" class="input" placeholder="Degree..." /></div>
+            <div class="field"><label>Year</label><input v-model="edu.year" class="input" placeholder="2023" /></div>
+            <div class="field"><label>Location</label><input v-model="edu.location" class="input" placeholder="City, Country" /></div>
           </div>
         </div>
-        <button class="btn-ghost" @click="addEducation">Agregar educacion</button>
+        <button class="btn-ghost" @click="addEducation">Add Education</button>
       </div>
     </section>
 
-    <section id="section-premios" class="panel">
-      <button class="panel-head" @click="toggleSection('premios')"><div><h2>Premios</h2><p>Reconocimientos y certificaciones</p></div><span>{{ sectionOpen.premios ? 'Ocultar' : 'Mostrar' }}</span></button>
-      <div v-show="sectionOpen.premios" class="panel-body">
+    <section id="section-awards" class="panel">
+      <button class="panel-head" @click="toggleSection('awards')"><div><h2>Awards</h2><p>Recognitions and Certifications</p></div><span>{{ sectionOpen.awards ? 'Hide' : 'Show' }}</span></button>
+      <div v-show="sectionOpen.awards" class="panel-body">
         <div v-for="(aw, i) in profile.awards" :key="aw._id" class="card">
-          <div class="card-head"><strong>Premio {{ i + 1 }}</strong><button class="icon-btn danger" @click="removeAward(i)">&times;</button></div>
+          <div class="card-head"><strong>Award {{ i + 1 }}</strong><button class="icon-btn danger" @click="removeAward(i)">&times;</button></div>
           <div class="form-grid">
-            <div class="field"><label>Titulo</label><input v-model="aw.title" class="input" placeholder="Premio" /></div>
-            <div class="field"><label>Emisor</label><input v-model="aw.issuer" class="input" placeholder="Organizacion" /></div>
-            <div class="field"><label>Fecha</label><input v-model="aw.date" type="date" class="input" /></div>
+            <div class="field"><label>Title</label><input v-model="aw.title" class="input" placeholder="Award" /></div>
+            <div class="field"><label>Issuer</label><input v-model="aw.issuer" class="input" placeholder="Organization" /></div>
+            <div class="field"><label>Date</label><input v-model="aw.date" type="date" class="input" /></div>
           </div>
-          <div class="field"><label>Detalles</label><textarea v-model="aw.details" class="textarea" placeholder="Detalle del reconocimiento" /></div>
+          <div class="field"><label>Details</label><textarea v-model="aw.details" class="textarea" placeholder="Recognition details" /></div>
         </div>
-        <button class="btn-ghost" @click="addAward">Agregar premio</button>
+        <button class="btn-ghost" @click="addAward">Add Award</button>
       </div>
     </section>
 
-    <section id="section-proyectos" class="panel">
-      <button class="panel-head" @click="toggleSection('proyectos')"><div><h2>Proyectos</h2><p>Portafolio profesional (arrastrable)</p></div><span>{{ sectionOpen.proyectos ? 'Ocultar' : 'Mostrar' }}</span></button>
-      <div v-show="sectionOpen.proyectos" class="panel-body">
-        <div v-if="!profile.projects.length" class="empty-state"><p>Aun no agregaste proyectos.</p><button class="btn-ghost" @click="addProject">Agregar primer proyecto</button></div>
+    <section id="section-projects" class="panel">
+      <button class="panel-head" @click="toggleSection('projects')"><div><h2>Projects</h2><p>Professional Portfolio (Draggable)</p></div><span>{{ sectionOpen.projects ? 'Hide' : 'Show' }}</span></button>
+      <div v-show="sectionOpen.projects" class="panel-body">
+        <div v-if="!profile.projects.length" class="empty-state"><p>No projects added yet.</p><button class="btn-ghost" @click="addProject">Add First Project</button></div>
 
         <article v-for="(project, i) in profile.projects" :key="project._id" class="card" draggable="true" @dragstart="onProjectDragStart(i)" @dragover.prevent @drop="onProjectDrop(i)">
-          <div class="card-head"><strong>Proyecto {{ i + 1 }}</strong><div class="card-actions"><span class="drag-handle">Arrastrar</span><button class="icon-btn danger" @click="removeProject(i)">&times;</button></div></div>
+          <div class="card-head"><strong>Project {{ i + 1 }}</strong><div class="card-actions"><span class="drag-handle">Drag</span><button class="icon-btn danger" @click="removeProject(i)">&times;</button></div></div>
           <div class="form-grid">
-            <div class="field"><label>Nombre</label><input v-model="project.name" class="input" placeholder="Nombre del proyecto" /></div>
-            <div class="field"><label>Fecha</label><input v-model="project.date" type="date" class="input" /></div>
-            <div class="field"><label>Rol</label><input v-model="project.role" class="input" placeholder="Rol en el proyecto" /></div>
-            <div class="field"><label>Tecnologias</label><input v-model="project.technologies" class="input" placeholder="React, Node.js, ..." /></div>
+            <div class="field"><label>Name</label><input v-model="project.name" class="input" placeholder="Project Name" /></div>
+            <div class="field"><label>Date</label><input v-model="project.date" type="date" class="input" /></div>
+            <div class="field"><label>Role</label><input v-model="project.role" class="input" placeholder="Project Role" /></div>
+            <div class="field"><label>Technologies</label><input v-model="project.technologies" class="input" placeholder="React, Node.js, ..." /></div>
           </div>
-          <div class="field"><label>Descripcion</label><textarea v-model="project.description" class="textarea" placeholder="Descripcion breve del impacto" /></div>
+          <div class="field"><label>Description</label><textarea v-model="project.description" class="textarea" placeholder="Brief Impact Description" /></div>
         </article>
-        <button class="btn-ghost" @click="addProject">Agregar proyecto</button>
+        <button class="btn-ghost" @click="addProject">Add Project</button>
       </div>
     </section>
 
-    <section id="section-importacion" class="panel">
-      <button class="panel-head" @click="toggleSection('importacion')"><div><h2>Importacion y CV</h2><p>Herramientas de carga rapida de informacion</p></div><span>{{ sectionOpen.importacion ? 'Ocultar' : 'Mostrar' }}</span></button>
-      <div v-show="sectionOpen.importacion" class="panel-body">
-        <div class="import-row"><button class="btn-ghost" @click="importText">Importar texto de LinkedIn</button><input type="file" accept="application/pdf" @change="uploadPdf" /></div>
+    <section id="section-import" class="panel">
+      <button class="panel-head" @click="toggleSection('import')"><div><h2>Import and CV</h2><p>Quick Information Import Tools</p></div><span>{{ sectionOpen.import ? 'Hide' : 'Show' }}</span></button>
+      <div v-show="sectionOpen.import" class="panel-body">
+        <div class="import-row"><button class="btn-ghost" @click="importText">Import LinkedIn text</button><input type="file" accept="application/pdf" @change="uploadPdf" /></div>
       </div>
     </section>
 
@@ -646,4 +646,5 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
   .import-row { grid-template-columns: 1fr; }
 }
 </style>
+
 
