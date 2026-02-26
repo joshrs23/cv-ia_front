@@ -217,6 +217,21 @@ const removeTechnology = async (expIndex:number, techIndex:number) => {
   }
 };
 
+const removeAchievement = async (expIndex:number, achievementIndex:number) => {
+  const removed = profile.experiences[expIndex].achievements[achievementIndex];
+  profile.experiences[expIndex].achievements.splice(achievementIndex, 1);
+  errorMessage.value = '';
+  successMessage.value = '';
+
+  try {
+    await persistProfile();
+    successMessage.value = 'Achievement removed successfully.';
+  } catch (err:any) {
+    profile.experiences[expIndex].achievements.splice(achievementIndex, 0, removed);
+    errorMessage.value = err?.data?.message || err?.message || 'Failed to remove achievement';
+  }
+};
+
 /* --- Save profile --- */
 const save = async () => {
   if (!token) return;
@@ -368,13 +383,14 @@ const uploadPdf = async (e:Event)=>{
       </div>
 
       <label class="font-semibold mt-2">Key Achievements</label>
-      <input
-        v-for="(ach, a) in exp.achievements"
-        :key="'ach-' + a"
-        v-model="exp.achievements[a]"
-        placeholder="e.g., Improved performance by 30%"
-        class="input"
-      />
+      <div v-for="(ach, a) in exp.achievements" :key="'ach-' + a" class="achievement-row">
+        <input
+          v-model="exp.achievements[a]"
+          placeholder="e.g., Improved performance by 30%"
+          class="input achievement-input"
+        />
+        <button class="achievement-delete" @click="removeAchievement(i, a)" aria-label="Delete achievement">✕</button>
+      </div>
       <button class="text-sm text-blue-600" @click="exp.achievements.push('')">+ Add Achievement</button>
     </div>
     <button @click="addExp" class="btn mb-4">Add Experience</button>
@@ -439,6 +455,10 @@ const uploadPdf = async (e:Event)=>{
 .skill-action{margin-left:.35rem;font-size:.75rem;color:#0b4b8f}
 .skill-action:hover{text-decoration:underline}
 .skill-delete{color:#b42318}
+.achievement-row{display:flex;align-items:center;gap:.5rem}
+.achievement-input{margin-bottom:0}
+.achievement-delete{display:inline-flex;align-items:center;justify-content:center;height:1.5rem;width:1.5rem;border-radius:9999px;border:1px solid #f1b6b0;font-size:.85rem;color:#b42318;background:#fff}
+.achievement-delete:hover{background:#fee4e2;border-color:#f19990}
 .card{border:1px solid #ccc;padding:1rem;margin:.5rem 0;border-radius:4px}
 .section{font-weight:600;margin-top:1.2rem}
 .lang-row{display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem}
