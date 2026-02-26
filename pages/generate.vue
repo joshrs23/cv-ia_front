@@ -1,129 +1,427 @@
-<script setup lang="ts">
-import { jsPDF } from 'jspdf';
+<!-- /pages/generate.vue  – plain-JS Nuxt 3 component -->
+<script setup>
 
-/* ─── Runtime config & auth ─────────────────────────────── */
-const config = useRuntimeConfig();
-const token  = localStorage.getItem('token');
-if (!token) navigateTo('/login');
+/* ╔═ 1. CONFIG + LOGIN REDIRECT ═════════════════════════════ */
+const cfg   = useRuntimeConfig()
+const token = process.client ? localStorage.getItem('token') : null
+onMounted(() => { if (!token) navigateTo('/login') })   // evita SSR loop
 
-/* ─── Reactive state ─────────────────────────────────────── */
-const company        = ref('');
-const position       = ref('');
-const jobDescription = ref('');
-const result   = reactive({ resume:'', coverLetter:'' });
-const entries  = ref<any[]>([]);
+/* ╔═ 2. REACTIVE STATE  ═════════════════════════════════════ */
+const company  = ref('')
+const position = ref('')
+const jd       = ref('')
+//const result   = reactive({ resume:'', coverLetter:'' })
+const result   = reactive({ resume:{}, coverLetter:{} })
+const entries  = ref([])
 
-/* ─── Cargar historial ──────────────────────────────────── */
-onMounted(loadEntries);
-async function loadEntries () {
-  const res:any = await $fetch(`${config.public.apiBase}/entries/list`, {
+/* ╔═ 3. HISTORY CRUD ════════════════════════════════════════ */
+onMounted(loadHistory)
+async function loadHistory () {
+  const r = await $fetch(`${cfg.public.apiBase}/entries/list`, {
     headers:{ Authorization:`Bearer ${token}` }
-  });
-  if (res.success) entries.value = res.entries;
+  })
+  if (r.success) entries.value = r.entries
+}
+async function remove(id){
+  await $fetch(`${cfg.public.apiBase}/entries/delete`,{
+    method:'POST', body:{ id },
+    headers:{ Authorization:`Bearer ${token}` }
+  })
+  loadHistory()
 }
 
-/* ─── Generar doc & guardar ─────────────────────────────── */
+/* ╔═ 4. GENERATE & SAVE ═════════════════════════════════════ */
 async function generate () {
-  const gen:any = await $fetch(`${config.public.apiBase}/users/generate`, {
-    method :'POST',
-    body   :{ jobDescription: jobDescription.value },
+  const g = await $fetch(`${cfg.public.apiBase}/users/generate`,{
+    method:'POST', body:{ jobDescription: jd.value },
     headers:{ Authorization:`Bearer ${token}` }
-  });
-  if (!gen.success) return alert(gen.message);
+  })
+  if (!g.success) return alert(g.message)
+  result.resume = g.resume; result.coverLetter = g.coverLetter
 
-  result.resume      = gen.resume;
-  result.coverLetter = gen.coverLetter;
-
-  /* Guardar historial */
-  await $fetch(`${config.public.apiBase}/entries/add`, {
-    method :'POST',
-    body   :{
-      company     : company.value,
-      position    : position.value,
-      jobDescription: jobDescription.value,
-      resume      : gen.resume,
-      coverLetter : gen.coverLetter
+  await $fetch(`${cfg.public.apiBase}/entries/add`,{
+    method:'POST',
+    body:{
+      company:company.value, position:position.value,
+      jobDescription: jd.value,
+      resume:g.resume, coverLetter:g.coverLetter
     },
     headers:{ Authorization:`Bearer ${token}` }
-  });
-  loadEntries();
+  })
+  loadHistory()
 }
 
-/* ─── Eliminar entrada ─────────────────────────────────── */
-async function remove(id:string){
-  await $fetch(`${config.public.apiBase}/entries/delete`,{
-    method :'POST',
-    body   :{ id },
-    headers:{ Authorization:`Bearer ${token}` }
-  });
-  loadEntries();
+/* ╔═ 5. PDF GENERATION  – pure json, ATS-safe  ══════════════ */
+async function download(kind, obj){
+  const { jsPDF } = await import('jspdf')        // lazy-client
+  const title = kind==='resume'?'RESUME':'COVER LETTER'
+  makePdf(jsPDF, title, obj)
 }
 
-/* ─── Descargar PDFs con jsPDF ──────────────────────────── */
-function download(type:'resume'|'cover') {
-  const doc   = new jsPDF({ unit:'pt', format:'a4' });
-  const text  = type === 'resume' ? result.resume : result.coverLetter;
-  const title = type === 'resume' ? 'RESUME' : 'COVER LETTER';
+function makePdf_oldV(jsPDF, docTitle, md){
+  /* ➊  quick markdown ⇒ plain-text with metadata */
+  let txt = md
+    .replace(/\*\*(.+?)\*\*/g,'$1')          // **bold** → plain
+    .replace(/^\s*[-*] /gm,'• ')             // bullets
+    .replace(/\[(.*?)\]\((.*?)\)/g,'$1 ($2)')// links
+    .replace(/^---$/gm,'')                   // hr
+    .trim()
 
-  const lines = doc.splitTextToSize(text, 540); // 72pt margin
-  doc.setFontSize(12);
-  doc.text(lines, 36, 54);
-  doc.save(`${company.value}_${position.value}_${title}.pdf`);
+  const doc = new jsPDF({ unit:'pt', format:'a4' })
+
+  const M=48, WRAP=515, H=842
+  let y=64
+
+  /* ➋  header block … first 2 non-empty lines = name & tagline */
+  const lines = txt.split('\n')
+
+  //const name    = (lines.shift() || '').trim()
+
+  let name = '';
+  while (lines.length && (!name.toLowerCase().includes('personal information'))) {
+    name = lines.shift().trim()
+  }
+
+  let tagline = (lines.shift() || '').trim()
+
+  if (tagline.includes(':')) {
+    tagline = tagline.split(':')[1].trimStart()
+  }
+
+  //doc.setFont('Helvetica','bold').setFontSize(20).text(name, M, 40)
+  //doc.setFont('Helvetica','normal').setFontSize(12).text(tagline, M, 60)
+  doc.setFont('Helvetica','bold').setFontSize(20).text(tagline, M, 40)
+  y = 80
+
+  /* ═════════ contacto: salto por campo ═════════════ */
+  const contact = []
+  while (lines.length && lines[0].trim()) {
+    contact.push(lines.shift().trim())
+  }
+  lines.shift() // blank line
+
+  /* ═════════ sin acabar contacto buscarmos Professional Headline ═════════════ */
+
+
+  const tagProfessionalHeadline    = (lines.shift() || '').trim()
+  let ProfessionalHeadline = (lines.shift() || '').trim()
+  doc.setFont('Helvetica').setFontSize(14).text(ProfessionalHeadline, M, 60)
+  y += 14
+
+  /* ══════════════════════════════════════════════ */
+  // Asocia claves con valores
+  const fields = contact.map(l => {
+    const lower = l.toLowerCase()
+    if (lower.includes('location')) return ['Location', l.split(':')[1].trim()]
+    if (lower.includes('phone'))    return ['Phone',    l.split(':')[1].trim()]
+    if (lower.includes('email'))    return ['Email',    l.split(':')[1].trim()]
+    if (lower.includes('linkedin')){
+      if( l.split(':').length >= 3 ){
+        return ['LinkedIn', l.split(':')[1].trim()+":"+l.split(':')[2].trim()]
+      }else if( l.split(':').length == 2 ){
+        return ['LinkedIn', 'https://www.' + l.split(':')[1].trim()]
+      }else{
+        return ['LinkedIn', '' ]
+      }
+    } 
+    if (lower.includes('github'))   return ['GitHub',   l.split(':')[1].trim()]
+    return [l.split(':')[0].trim(), l.split(':')[1].trim()]
+  })
+
+  doc.setFont('Times', 'normal').setFontSize(11)
+
+  let line = ''
+  let lineWidth = 0
+
+  fields.forEach(([label, value], idx) => {
+    const entry = `${label}: ${value}`
+    const sep = line ? '   •   ' : ''
+    const test = line + sep + entry
+    const testWidth = doc.getTextWidth(test)
+
+    if (testWidth > WRAP) {
+      if (line) {
+        doc.text(line, M, y)
+        y += 14
+      }
+      line = entry
+      lineWidth = doc.getTextWidth(entry)
+    } else {
+      line += sep + entry
+      lineWidth = testWidth
+    }
+  })
+
+  // Última línea pendiente
+  if (line) {
+    doc.text(line, M, y)
+    y += 14
+  }
+
+  doc.setLineWidth(1).line(M, y+4, M+WRAP, y+4)
+  y += 24
+
+  /* ══════════════════════════════════════════════ */
+
+  /* ➌  iterate rest: treat known headings & bullets            */
+  const sectionRx = /^(Summary|Skills|Professional Experience|Education|Languages|Awards|Projects)$/i
+
+  const sectionsWithSubBlocks = ['Professional Experience', 'Education', 'Projects']
+  let currentSection = ''
+  let newBlock = false
+
+  while (lines.length) {
+    if (y > H - M) { doc.addPage(); y = 48 }
+
+    const raw = lines.shift()
+    if (!raw) {
+      y += 8
+      if (sectionsWithSubBlocks.includes(currentSection)) {
+        newBlock = true  // activar solo si estamos en secciones con sub-bloques
+      }
+      continue
+    }
+
+    //const l = raw.trimEnd()
+    const l = raw.trim()
+
+    // ⬛ Encabezado de sección
+    if (sectionRx.test(l)) {
+      currentSection = l.trim()
+      doc.setFont('Helvetica', 'bold').setFontSize(14).text(currentSection, M, y)
+      y += 6
+      doc.setLineWidth(0.6).line(M, y, M + WRAP, y)
+      y += 18
+      doc.setFont('Times', 'normal').setFontSize(11)
+      newBlock = true  // posible nuevo bloque si entra en los permitidos
+      continue
+    }
+
+    const indent = l.startsWith('• ') ? 12 : 0
+    const wrapped = doc.splitTextToSize(l, WRAP - indent)
+
+    wrapped.forEach((w, i) => {
+      if (y > H - M) { doc.addPage(); y = 48 }
+
+      // Negrita solo si estamos en secciones permitidas y es primera línea del bloque
+      if (newBlock && i === 0 && sectionsWithSubBlocks.includes(currentSection)) {
+        doc.setFont('Helvetica', 'bold')
+      } else {
+        doc.setFont('Times', 'normal')
+      }
+
+      doc.text(w, M + indent, y)
+      y += 14
+    })
+
+    newBlock = false
+  }
+
+  doc.save(`${company.value}_${position.value}_${docTitle}.pdf`)
 }
+
+function makePdf(jsPDF, docTitle, data){
+  const doc = new jsPDF({ unit:'pt', format:'a4' })
+  const M=48, WRAP=515, H=842
+  let y=64
+
+  function addTextBlock(txt, font='Times', style='normal', size=11, indent=0){
+    if (!txt) return y
+    doc.setFont(font, style).setFontSize(size)
+    const lines = doc.splitTextToSize(String(txt), WRAP - indent)
+    lines.forEach(l=>{
+      if(y > H - 62){ doc.addPage(); y = 64 }
+      doc.text(l, M+indent, y) 
+      y += 14
+    })
+    return y
+  }
+
+  function addSectionHeader(title){
+    doc.setFont('Helvetica','bold').setFontSize(14).text(title, M, y)
+    y+=6
+    doc.setLineWidth(0.6).line(M, y, M+WRAP, y)
+    y+=18
+  }
+
+  if(docTitle==='RESUME'){
+    // Name
+    doc.setFont('Helvetica','bold').setFontSize(20)
+    doc.text(data.personalInformation?.name || "", M, y)
+    y+=24
+
+    // Professional Headline
+    doc.setFont('Helvetica','normal').setFontSize(14)
+    doc.text(data.professionalHeadline || "", M, y)
+    y+=24
+
+    // Contact in one line
+    doc.setFont('Times','normal').setFontSize(11)
+    const contact = [
+      `Email: ${data.personalInformation?.email || ""}`,
+      `Phone: ${data.personalInformation?.phone || ""}`,
+      `Location: ${data.personalInformation?.location || ""}`,
+      `LinkedIn: ${data.personalInformation?.linkedin || ""}`,
+      `GitHub: ${data.personalInformation?.github || ""}`
+    ].filter(Boolean).join("   •   ")
+    y = addTextBlock(contact)
+    y+=10
+    doc.setLineWidth(1).line(M, y, M+WRAP, y)
+    y+=20
+
+    // Summary
+    if(data.summary){
+      addSectionHeader("Summary")
+      y = addTextBlock(data.summary)
+      y+=10
+    }
+
+    // Skills
+    if(data.skills){
+      addSectionHeader("Skills")
+      Object.keys(data.skills).forEach(cat=>{
+        y = addTextBlock(cat+": "+data.skills[cat].join(", "))
+      })
+      y+=10
+    }
+
+    // Professional Experience
+    if(data.professionalExperience){
+      addSectionHeader("Professional Experience")
+      data.professionalExperience.forEach(exp=>{
+        doc.setFont('Helvetica','bold').setFontSize(12).text(exp.title, M, y); y+=14
+        doc.setFont('Times','italic').setFontSize(11)
+        y = addTextBlock(`${exp.company}, ${exp.location} (${exp.modality})  ${exp.startDate} – ${exp.endDate}`)
+        exp.responsibilities.forEach(r=>{
+          y = addTextBlock("• "+r,'Times','normal',11,12)
+        })
+        if(exp.technologies?.length){
+          y = addTextBlock("Technologies: "+exp.technologies.join(", "),
+                           'Times','italic',11,12)
+        }
+        y+=12
+      })
+    }
+
+    // Additional Experience
+    if(data.additionalExperience?.length){
+      addSectionHeader("Additional Experience")
+      data.additionalExperience.forEach(item=>{
+        y = addTextBlock(item,'Times','normal',11,12)
+      })
+      y+=12
+    }
+
+    // Education
+    if(data.education){
+      addSectionHeader("Education")
+      data.education.forEach(ed=>{
+        doc.setFont('Helvetica','bold').setFontSize(12).text(ed.degree,M,y); y+=14
+        doc.setFont('Times','italic').setFontSize(11)
+        y = addTextBlock(`${ed.school}, ${ed.location} ${ed.year}`)
+        y+=12
+      })
+    }
+
+    // Awards
+    if(data.awards?.length){
+      addSectionHeader("Awards")
+      data.awards.forEach(a=>{
+        y = addTextBlock(`${a.title} – ${a.issuer} (${a.date})`)
+      })
+      y+=12
+    }
+
+    // Languages
+    if(data.languages?.length){
+      addSectionHeader("Languages")
+      y = addTextBlock(data.languages.map(l=>`${l.name}: ${l.level}`).join(" • "))
+      y+=12
+    }
+
+    // Projects
+    if(data.projects?.length){
+      addSectionHeader("Projects")
+      data.projects.forEach(p=>{
+        doc.setFont('Helvetica','bold').setFontSize(12).text(p.name,M,y); y+=14
+        doc.setFont('Times','italic').setFontSize(11)
+        y = addTextBlock(`${p.role} – ${p.date}`)
+        y = addTextBlock(p.description)
+        y+=12
+      })
+    }
+
+  } else {
+    // Cover Letter
+    doc.setFont('Times','normal').setFontSize(11)
+    y = addTextBlock(`${data.date}`)
+    y+=20
+    y = addTextBlock("Dear Hiring Manager,")
+    y+=20
+    data.body.forEach(p=>{ y = addTextBlock(p); y+=20 })
+    y = addTextBlock(data.closing)
+  }
+
+  doc.save(`${company.value}_${position.value}_${docTitle}.pdf`)
+}
+
+
+
 </script>
 
 <template>
-  <div class="max-w-3xl mx-auto">
-    <h2 class="text-2xl font-bold mb-4">Generate ATS-friendly Resume & Cover Letter</h2>
+<div class="max-w-3xl mx-auto">
+  <h1 class="text-2xl font-bold mb-6">Generate ATS-friendly Resume &amp; Cover Letter</h1>
 
-    <!-- Formulario -->
-    <input v-model="company"        placeholder="Company"        class="input" />
-    <input v-model="position"       placeholder="Position"       class="input" />
-    <textarea v-model="jobDescription"
-              placeholder="Job description"
-              class="textarea h-40" />
+  <input v-model="company"  placeholder="Company"  class="input">
+  <input v-model="position" placeholder="Position" class="input">
+  <textarea v-model="jd"     placeholder="Paste the job description" class="textarea h-40"/>
 
-    <button @click="generate" class="btn">Generate</button>
+  <button class="btn" @click="generate">Generate</button>
 
-    <div v-if="result.resume" class="mt-4 space-x-2">
-      <button @click="download('resume')" class="btn">📄 Download Resume</button>
-      <button @click="download('cover')"  class="btn">📝 Download Cover Letter</button>
-    </div>
+  <!-- live result downloads -->
+  <div v-if="result.resume" class="mt-4 space-x-2">
+    <button class="btn" @click="download('resume',      result.resume)">📄 Resume PDF</button>
+    <button class="btn" @click="download('coverLetter', result.coverLetter)">📝 Cover PDF</button>
+  </div>
 
-    <!-- Vista rápida -->
-    <div v-if="result.resume" class="bg-white mt-6 p-4 rounded shadow">
-      <h3 class="text-lg font-bold">Preview: Resume</h3>
-      <pre class="whitespace-pre-wrap">{{ result.resume }}</pre>
-      <h3 class="text-lg font-bold mt-4">Preview: Cover Letter</h3>
-      <pre class="whitespace-pre-wrap">{{ result.coverLetter }}</pre>
-    </div>
+  <!-- previews -->
+  <div v-if="result.resume" class="bg-white p-4 mt-6 rounded shadow">
+    <h3 class="font-semibold">Preview – Resume</h3>
+    <pre class="whitespace-pre-wrap font-mono text-sm">{{ result.resume }}</pre>
+    <h3 class="mt-4 font-semibold">Preview – Cover Letter</h3>
+    <pre class="whitespace-pre-wrap font-mono text-sm">{{ result.coverLetter }}</pre>
+  </div>
 
-    <!-- Historial -->
-    <div class="mt-10">
-      <h3 class="text-xl font-semibold">History</h3>
-      <div v-for="e in entries" :key="e._id" class="border p-4 rounded my-2">
-        <div class="flex justify-between items-center">
-          <div>
-            <strong>{{ e.company }}</strong> – {{ e.position }}<br>
-            <small>{{ new Date(e.createdAt).toLocaleString() }}</small>
-          </div>
-          <button @click="remove(e._id)" class="text-red-600">Delete</button>
+  <!-- history list -->
+  <div class="mt-10">
+    <h3 class="text-xl font-semibold mb-2">History</h3>
+    <div v-for="e in entries" :key="e._id" class="border rounded mb-4 p-4">
+      <div class="flex justify-between">
+        <div>
+          <strong>{{ e.company }}</strong> — {{ e.position }}<br>
+          <small>{{ new Date(e.createdAt).toLocaleString() }}</small>
         </div>
-        <details class="mt-2">
-          <summary class="cursor-pointer text-blue-600">Show documents</summary>
-          <h4 class="font-semibold mt-2">Resume</h4>
-          <pre class="bg-gray-50 p-2 whitespace-pre-wrap">{{ e.resume }}</pre>
-          <h4 class="font-semibold mt-2">Cover Letter</h4>
-          <pre class="bg-gray-50 p-2 whitespace-pre-wrap">{{ e.coverLetter }}</pre>
-        </details>
+        <div class="space-x-2">
+          <button class="text-blue-600 text-sm" @click="download('resume',      e.resume)">CV PDF</button>
+          <button class="text-blue-600 text-sm" @click="download('coverLetter', e.coverLetter)">CL PDF</button>
+          <button class="text-red-600  text-sm" @click="remove(e._id)">Delete</button>
+        </div>
       </div>
+      <details class="mt-2">
+        <summary class="cursor-pointer text-blue-700">Show documents</summary>
+        <h4 class="font-semibold mt-2">Resume</h4>
+        <pre class="bg-gray-50 p-2 whitespace-pre-wrap text-sm">{{ e.resume }}</pre>
+        <h4 class="font-semibold mt-2">Cover Letter</h4>
+        <pre class="bg-gray-50 p-2 whitespace-pre-wrap text-sm">{{ e.coverLetter }}</pre>
+      </details>
     </div>
   </div>
+</div>
 </template>
 
 <style scoped>
-.input{display:block;width:100%;margin-bottom:.5rem;padding:.5rem;border:1px solid #ccc;border-radius:4px}
-.textarea{width:100%;margin-bottom:.5rem;padding:.5rem;border:1px solid #ccc;border-radius:4px}
-.btn{background:#007bff;color:#fff;padding:.5rem 1rem;border:none;border-radius:4px;margin-top:.5rem;transition:background .2s}
-.btn:hover{background:#0069d9}
+.input   { @apply w-full mb-2 p-2 border border-gray-300 rounded }
+.textarea{ @apply w-full mb-2 p-2 border border-gray-300 rounded }
+.btn     { @apply bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded transition }
 </style>

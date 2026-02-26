@@ -51,7 +51,8 @@ const addSkill   = (s:string)=>{ if(s) profile.skills.push(s); };
 const addLang    = () => profile.languages .push({ _id:uuid(), name:'', level:'B1' });
 const addExp     = () => profile.experiences.push({
   _id:uuid(), title:'', company:'', startDate:'', endDate:'',
-  description:'', location:'', modality:'On-site', isCurrent:false
+  description:'', location:'', modality:'On-site', isCurrent:false,
+  technologies: [],  achievements: []
 });
 const addEdu     = () => profile.educations .push({ _id:uuid(), school:'', degree:'', year:'', location:'' });
 const addAward   = () => profile.awards      .push({ _id:uuid(), title:'', issuer:'', date:'', details:'' });
@@ -155,6 +156,24 @@ const uploadPdf = async (e:Event)=>{
       <input v-model="exp.startDate" type="date" class="input"/>
       <input v-if="!exp.isCurrent" v-model="exp.endDate" type="date" class="input"/>
       <textarea v-model="exp.description" placeholder="Description" class="textarea"/>
+      <!-- Technologies -->
+      <label class="font-semibold mt-2">Technologies used</label>
+      <input v-for="(tech, t) in exp.technologies"
+             :key="'tech-' + t"
+             v-model="exp.technologies[t]"
+             placeholder="e.g., Node.js"
+             class="input" />
+      <button class="text-sm text-blue-600" @click="exp.technologies.push('')">+ Add Tech</button>
+
+      <!-- Achievements -->
+      <label class="font-semibold mt-2">Key Achievements</label>
+      <input v-for="(ach, a) in exp.achievements"
+             :key="'ach-' + a"
+             v-model="exp.achievements[a]"
+             placeholder="e.g., Improved performance by 30%"
+             class="input" />
+      <button class="text-sm text-blue-600" @click="exp.achievements.push('')">+ Add Achievement</button>
+
     </div>
     <button @click="addExp" class="btn mb-4">Add Experience</button>
 

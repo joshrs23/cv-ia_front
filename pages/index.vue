@@ -1,3 +1,6 @@
+<script setup lang="ts">
+if (process.client && localStorage.getItem('token')) navigateTo('/dashboard');
+</script>
 <template>
   <div class="text-center py-20">
     <h1 class="text-5xl font-bold text-blue-700 mb-4">Resume & Cover Letter AI</h1>
