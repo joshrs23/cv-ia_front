@@ -445,7 +445,7 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
             <template v-else>
               <span class="chip-text">{{ skill }}</span>
               <button class="chip-btn" @click="startEditSkill(index)">Editar</button>
-              <button class="chip-btn danger" @click="removeSkill(index)">?</button>
+              <button class="chip-btn danger" @click="removeSkill(index)">&times;</button>
             </template>
           </span>
         </div>
@@ -462,7 +462,7 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
         <div v-for="(lang, i) in profile.languages" :key="lang._id" class="row-card">
           <input v-model="lang.name" class="input" placeholder="Idioma" />
           <select v-model="lang.level" class="input"><option v-for="lvl in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'Native']" :key="lvl">{{ lvl }}</option></select>
-          <button class="icon-btn danger" @click="removeLanguage(i)">?</button>
+          <button class="icon-btn danger" @click="removeLanguage(i)">&times;</button>
         </div>
         <button class="btn-ghost" @click="addLanguage">Agregar idioma</button>
       </div>
@@ -477,7 +477,7 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
         <div v-if="!profile.experiences.length" class="empty-state"><p>Aun no agregaste experiencias.</p><button class="btn-ghost" @click="addExperience">Agregar primera experiencia</button></div>
 
         <article v-for="(exp, i) in profile.experiences" :key="exp._id" class="card" draggable="true" @dragstart="onExperienceDragStart(i)" @dragover.prevent @drop="onExperienceDrop(i)">
-          <div class="card-head"><strong>Experiencia {{ i + 1 }}</strong><div class="card-actions"><span class="drag-handle">Arrastrar</span><button class="icon-btn danger" @click="removeExperience(i)">?</button></div></div>
+          <div class="card-head"><strong>Experiencia {{ i + 1 }}</strong><div class="card-actions"><span class="drag-handle">Arrastrar</span><button class="icon-btn danger" @click="removeExperience(i)">&times;</button></div></div>
           <div class="form-grid">
             <div class="field"><label>Titulo</label><input v-model="exp.title" class="input" placeholder="Frontend Developer" /><small v-if="getExperienceErrors(exp).title" class="error-inline">{{ getExperienceErrors(exp).title }}</small></div>
             <div class="field"><label>Empresa</label><input v-model="exp.company" class="input" placeholder="Nombre de la empresa" /><small v-if="getExperienceErrors(exp).company" class="error-inline">{{ getExperienceErrors(exp).company }}</small></div>
@@ -499,7 +499,7 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
                   <button class="chip-btn" @click="cancelEditTechnology">Cancelar</button>
                 </template>
                 <template v-else>
-                  <span class="chip-text">{{ tech }}</span><button class="chip-btn" @click="startEditTechnology(i, t)">Editar</button><button class="chip-btn danger" @click="removeTechnology(i, t)">?</button>
+                  <span class="chip-text">{{ tech }}</span><button class="chip-btn" @click="startEditTechnology(i, t)">Editar</button><button class="chip-btn danger" @click="removeTechnology(i, t)">&times;</button>
                 </template>
               </span>
             </div>
@@ -508,7 +508,7 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
             <h4>Logros clave</h4>
             <div v-for="(ach, a) in exp.achievements" :key="`ach-${a}`" class="row-card">
               <input v-model="exp.achievements[a]" class="input" placeholder="Ejemplo: aumente conversion en 30%" />
-              <button class="icon-btn danger" @click="removeAchievement(i, a)">?</button>
+              <button class="icon-btn danger" @click="removeAchievement(i, a)">&times;</button>
             </div>
             <button class="btn-ghost" @click="exp.achievements.push('')">Agregar logro</button>
           </div>
@@ -521,7 +521,7 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
       <button class="panel-head" @click="toggleSection('educacion')"><div><h2>Educacion</h2><p>Formacion academica principal</p></div><span>{{ sectionOpen.educacion ? 'Ocultar' : 'Mostrar' }}</span></button>
       <div v-show="sectionOpen.educacion" class="panel-body">
         <div v-for="(edu, i) in profile.educations" :key="edu._id" class="card">
-          <div class="card-head"><strong>Educacion {{ i + 1 }}</strong><button class="icon-btn danger" @click="removeEducation(i)">?</button></div>
+          <div class="card-head"><strong>Educacion {{ i + 1 }}</strong><button class="icon-btn danger" @click="removeEducation(i)">&times;</button></div>
           <div class="form-grid">
             <div class="field"><label>Institucion</label><input v-model="edu.school" class="input" placeholder="Universidad" /></div>
             <div class="field"><label>Titulo</label><input v-model="edu.degree" class="input" placeholder="Ingenieria..." /></div>
@@ -537,7 +537,7 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
       <button class="panel-head" @click="toggleSection('premios')"><div><h2>Premios</h2><p>Reconocimientos y certificaciones</p></div><span>{{ sectionOpen.premios ? 'Ocultar' : 'Mostrar' }}</span></button>
       <div v-show="sectionOpen.premios" class="panel-body">
         <div v-for="(aw, i) in profile.awards" :key="aw._id" class="card">
-          <div class="card-head"><strong>Premio {{ i + 1 }}</strong><button class="icon-btn danger" @click="removeAward(i)">?</button></div>
+          <div class="card-head"><strong>Premio {{ i + 1 }}</strong><button class="icon-btn danger" @click="removeAward(i)">&times;</button></div>
           <div class="form-grid">
             <div class="field"><label>Titulo</label><input v-model="aw.title" class="input" placeholder="Premio" /></div>
             <div class="field"><label>Emisor</label><input v-model="aw.issuer" class="input" placeholder="Organizacion" /></div>
@@ -555,7 +555,7 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
         <div v-if="!profile.projects.length" class="empty-state"><p>Aun no agregaste proyectos.</p><button class="btn-ghost" @click="addProject">Agregar primer proyecto</button></div>
 
         <article v-for="(project, i) in profile.projects" :key="project._id" class="card" draggable="true" @dragstart="onProjectDragStart(i)" @dragover.prevent @drop="onProjectDrop(i)">
-          <div class="card-head"><strong>Proyecto {{ i + 1 }}</strong><div class="card-actions"><span class="drag-handle">Arrastrar</span><button class="icon-btn danger" @click="removeProject(i)">?</button></div></div>
+          <div class="card-head"><strong>Proyecto {{ i + 1 }}</strong><div class="card-actions"><span class="drag-handle">Arrastrar</span><button class="icon-btn danger" @click="removeProject(i)">&times;</button></div></div>
           <div class="form-grid">
             <div class="field"><label>Nombre</label><input v-model="project.name" class="input" placeholder="Nombre del proyecto" /></div>
             <div class="field"><label>Fecha</label><input v-model="project.date" type="date" class="input" /></div>
@@ -646,3 +646,4 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
   .import-row { grid-template-columns: 1fr; }
 }
 </style>
+
