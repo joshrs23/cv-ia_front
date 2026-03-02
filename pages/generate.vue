@@ -573,7 +573,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
 
   <!-- history list -->
   <div class="mt-10">
-    <h3 class="text-xl font-semibold mb-2">History</h3>
+    <h3 class="text-xl font-semibold mb-2">History ({{ entries.length }})</h3>
     <div v-for="e in entries" :key="e._id" class="border rounded mb-4 p-4">
       <div class="flex justify-between">
         <div>
