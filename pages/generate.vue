@@ -1,5 +1,6 @@
 <!-- /pages/generate.vue  – plain-JS Nuxt 3 component -->
 <script setup>
+import { validateGenerationResultContract } from '~/utils/generationResultValidator'
 
 /* ╔═ 1. CONFIG + LOGIN REDIRECT ═════════════════════════════ */
 const cfg   = useRuntimeConfig()
@@ -15,6 +16,34 @@ const result   = reactive({ resume:{}, coverLetter:{} })
 const entries  = ref([])
 const errorMessage = ref('')
 const successMessage = ref('')
+const debugSchemaVersion = ref('')
+const isGenerating = ref(false)
+
+function isObject(value){
+  return value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function validateResumeShape(resume){
+  return isObject(resume)
+    && isObject(resume.personalInformation)
+    && typeof resume.professionalHeadline === 'string'
+    && typeof resume.summary === 'string'
+    && isObject(resume.skills)
+    && Array.isArray(resume.professionalExperience)
+    && Array.isArray(resume.additionalExperience)
+    && Array.isArray(resume.education)
+    && Array.isArray(resume.awards)
+    && Array.isArray(resume.languages)
+    && Array.isArray(resume.projects)
+}
+
+function validateCoverLetterShape(coverLetter){
+  return isObject(coverLetter)
+    && typeof coverLetter.date === 'string'
+    && typeof coverLetter.recipient === 'string'
+    && Array.isArray(coverLetter.body)
+    && typeof coverLetter.closing === 'string'
+}
 
 /* ╔═ 3. HISTORY CRUD ════════════════════════════════════════ */
 onMounted(loadHistory)
@@ -34,8 +63,11 @@ async function remove(id){
 
 /* ╔═ 4. GENERATE & SAVE ═════════════════════════════════════ */
 async function generate () {
+  if (isGenerating.value) return
+  isGenerating.value = true
   errorMessage.value = ''
   successMessage.value = ''
+  debugSchemaVersion.value = ''
   try {
     const g = await $fetch(`${cfg.public.apiBase}/users/generate`,{
       method:'POST', body:{ jobDescription: jd.value },
@@ -45,6 +77,16 @@ async function generate () {
       errorMessage.value = g.message || 'Failed to generate documents'
       return
     }
+    const contractValidation = validateGenerationResultContract({
+      schemaVersion: g.schemaVersion,
+      resume: g.resume,
+      coverLetter: g.coverLetter
+    })
+    if (!contractValidation.valid) {
+      errorMessage.value = `Generated documents do not match strict-core contract: ${contractValidation.errors[0] || 'unknown error'}`
+      return
+    }
+    debugSchemaVersion.value = g.schemaVersion || ''
     result.resume = g.resume
     result.coverLetter = g.coverLetter
 
@@ -61,11 +103,22 @@ async function generate () {
     loadHistory()
   } catch (err) {
     errorMessage.value = err?.data?.message || err?.message || 'Failed to generate documents'
+  } finally {
+    isGenerating.value = false
   }
 }
 
 /* ╔═ 5. PDF GENERATION  – pure json, ATS-safe  ══════════════ */
 async function download(kind, obj){
+  const isValid = kind === 'resume'
+    ? validateResumeShape(obj)
+    : validateCoverLetterShape(obj)
+
+  if (!isValid) {
+    errorMessage.value = `The ${kind} data is invalid and cannot be exported.`
+    return
+  }
+
   const { jsPDF } = await import('jspdf')        // lazy-client
   const title = kind==='resume'?'RESUME':'COVER LETTER'
   makePdf(jsPDF, title, obj)
@@ -387,12 +440,21 @@ function makePdf(jsPDF, docTitle, data){
   <h1 class="text-2xl font-bold mb-6">Generate ATS-friendly Resume &amp; Cover Letter</h1>
   <InlineNotice :message="errorMessage" type="error" />
   <InlineNotice :message="successMessage" type="success" />
+  <p v-if="debugSchemaVersion" class="text-xs text-gray-500 mb-2">
+    Debug schemaVersion: {{ debugSchemaVersion }}
+  </p>
 
   <input v-model="company"  placeholder="Company"  class="input">
   <input v-model="position" placeholder="Position" class="input">
   <textarea v-model="jd"     placeholder="Paste the job description" class="textarea h-40"/>
 
-  <button class="btn" @click="generate">Generate</button>
+  <button class="btn inline-flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed" :disabled="isGenerating" @click="generate">
+    <svg v-if="isGenerating" class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+      <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+    </svg>
+    <span>{{ isGenerating ? 'Generating...' : 'Generate' }}</span>
+  </button>
 
   <!-- live result downloads -->
   <div v-if="result.resume" class="mt-4 space-x-2">
@@ -440,3 +502,6 @@ function makePdf(jsPDF, docTitle, data){
 .textarea{ @apply w-full mb-2 p-2 border border-gray-300 rounded }
 .btn     { @apply bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded transition }
 </style>
+
+
+
