@@ -11,6 +11,7 @@ onMounted(() => { if (!token) navigateTo('/login') })   // evita SSR loop
 const company  = ref('')
 const position = ref('')
 const jd       = ref('')
+const outputLanguage = ref('English')
 //const result   = reactive({ resume:'', coverLetter:'' })
 const result   = reactive({ resume:{}, coverLetter:{} })
 const entries  = ref([])
@@ -70,7 +71,7 @@ async function generate () {
   debugSchemaVersion.value = ''
   try {
     const g = await $fetch(`${cfg.public.apiBase}/users/generate`,{
-      method:'POST', body:{ jobDescription: jd.value },
+      method:'POST', body:{ jobDescription: jd.value, outputLanguage: outputLanguage.value },
       headers:{ Authorization:`Bearer ${token}` }
     })
     if (!g.success) {
@@ -446,6 +447,12 @@ function makePdf(jsPDF, docTitle, data){
 
   <input v-model="company"  placeholder="Company"  class="input">
   <input v-model="position" placeholder="Position" class="input">
+  <label class="block text-sm font-medium text-gray-700 mb-1">Language</label>
+  <select v-model="outputLanguage" class="input">
+    <option>English</option>
+    <option>Spanish</option>
+    <option>French</option>
+  </select>
   <textarea v-model="jd"     placeholder="Paste the job description" class="textarea h-40"/>
 
   <button class="btn inline-flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed" :disabled="isGenerating" @click="generate">
