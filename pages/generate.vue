@@ -20,6 +20,50 @@ const successMessage = ref('')
 const debugSchemaVersion = ref('')
 const isGenerating = ref(false)
 const ALLOWED_LANGUAGES = ['English', 'Spanish', 'French']
+const PDF_I18N = {
+  English: {
+    summary: 'Summary',
+    skills: 'Skills',
+    professionalExperience: 'Professional Experience',
+    additionalExperience: 'Additional Experience',
+    education: 'Education',
+    awards: 'Awards',
+    languages: 'Languages',
+    projects: 'Projects',
+    technologies: 'Technologies',
+    dear: 'Dear',
+    hiringManager: 'Hiring Manager',
+    sincerely: 'Sincerely'
+  },
+  Spanish: {
+    summary: 'Resumen',
+    skills: 'Habilidades',
+    professionalExperience: 'Experiencia Profesional',
+    additionalExperience: 'Experiencia Adicional',
+    education: 'Educacion',
+    awards: 'Premios',
+    languages: 'Idiomas',
+    projects: 'Proyectos',
+    technologies: 'Tecnologias',
+    dear: 'Estimado/a',
+    hiringManager: 'Gerente de contratacion',
+    sincerely: 'Atentamente'
+  },
+  French: {
+    summary: 'Resume',
+    skills: 'Competences',
+    professionalExperience: 'Experience Professionnelle',
+    additionalExperience: 'Experience Supplementaire',
+    education: 'Formation',
+    awards: 'Distinctions',
+    languages: 'Langues',
+    projects: 'Projets',
+    technologies: 'Technologies',
+    dear: 'Cher/Chere',
+    hiringManager: 'Responsable du recrutement',
+    sincerely: 'Cordialement'
+  }
+}
 
 function readSessionCvLanguage(){
   if (!process.client) return 'English'
@@ -31,6 +75,26 @@ function readSessionCvLanguage(){
   } catch {
     return 'English'
   }
+}
+
+function getPdfLabels(language){
+  return PDF_I18N[language] || PDF_I18N.English
+}
+
+function localizeRecipient(recipient, labels){
+  const value = String(recipient || '').trim()
+  if (!value) return labels.hiringManager
+  if (value.toLowerCase() === 'hiring manager') return labels.hiringManager
+  return value
+}
+
+function localizeClosing(closing, labels){
+  const value = String(closing || '').trim()
+  if (!value) return ''
+  if (/^sincerely\b/i.test(value)) {
+    return value.replace(/^sincerely\b/i, labels.sincerely)
+  }
+  return value
 }
 
 function isObject(value){
@@ -137,8 +201,8 @@ async function download(kind, obj){
   }
 
   const { jsPDF } = await import('jspdf')        // lazy-client
-  const title = kind==='resume'?'RESUME':'COVER LETTER'
-  makePdf(jsPDF, title, obj)
+  const docType = kind==='resume' ? 'resume' : 'coverLetter'
+  makePdf(jsPDF, docType, obj, outputLanguage.value)
 }
 
 function makePdf_oldV(jsPDF, docTitle, md){
@@ -303,10 +367,11 @@ function makePdf_oldV(jsPDF, docTitle, md){
   doc.save(`${company.value}_${position.value}_${docTitle}.pdf`)
 }
 
-function makePdf(jsPDF, docTitle, data){
+function makePdf(jsPDF, docType, data, language = 'English'){
   const doc = new jsPDF({ unit:'pt', format:'a4' })
   const M=48, WRAP=515, H=842
   let y=64
+  const labels = getPdfLabels(language)
 
   function addTextBlock(txt, font='Times', style='normal', size=11, indent=0){
     if (!txt) return y
@@ -327,7 +392,7 @@ function makePdf(jsPDF, docTitle, data){
     y+=18
   }
 
-  if(docTitle==='RESUME'){
+  if(docType==='resume'){
     // Name
     doc.setFont('Helvetica','bold').setFontSize(20)
     doc.text(data.personalInformation?.name || "", M, y)
@@ -354,14 +419,14 @@ function makePdf(jsPDF, docTitle, data){
 
     // Summary
     if(data.summary){
-      addSectionHeader("Summary")
+      addSectionHeader(labels.summary)
       y = addTextBlock(data.summary)
       y+=10
     }
 
     // Skills
     if(data.skills){
-      addSectionHeader("Skills")
+      addSectionHeader(labels.skills)
       Object.keys(data.skills).forEach(cat=>{
         y = addTextBlock(cat+": "+data.skills[cat].join(", "))
       })
@@ -370,7 +435,7 @@ function makePdf(jsPDF, docTitle, data){
 
     // Professional Experience
     if(data.professionalExperience){
-      addSectionHeader("Professional Experience")
+      addSectionHeader(labels.professionalExperience)
       data.professionalExperience.forEach(exp=>{
         doc.setFont('Helvetica','bold').setFontSize(12).text(exp.title, M, y); y+=14
         doc.setFont('Times','italic').setFontSize(11)
@@ -379,7 +444,7 @@ function makePdf(jsPDF, docTitle, data){
           y = addTextBlock("• "+r,'Times','normal',11,12)
         })
         if(exp.technologies?.length){
-          y = addTextBlock("Technologies: "+exp.technologies.join(", "),
+          y = addTextBlock(`${labels.technologies}: `+exp.technologies.join(", "),
                            'Times','italic',11,12)
         }
         y+=12
@@ -388,7 +453,7 @@ function makePdf(jsPDF, docTitle, data){
 
     // Additional Experience
     if(data.additionalExperience?.length){
-      addSectionHeader("Additional Experience")
+      addSectionHeader(labels.additionalExperience)
       data.additionalExperience.forEach(item=>{
         y = addTextBlock(item,'Times','normal',11,12)
       })
@@ -397,7 +462,7 @@ function makePdf(jsPDF, docTitle, data){
 
     // Education
     if(data.education){
-      addSectionHeader("Education")
+      addSectionHeader(labels.education)
       data.education.forEach(ed=>{
         doc.setFont('Helvetica','bold').setFontSize(12).text(ed.degree,M,y); y+=14
         doc.setFont('Times','italic').setFontSize(11)
@@ -408,7 +473,7 @@ function makePdf(jsPDF, docTitle, data){
 
     // Awards
     if(data.awards?.length){
-      addSectionHeader("Awards")
+      addSectionHeader(labels.awards)
       data.awards.forEach(a=>{
         y = addTextBlock(`${a.title} – ${a.issuer} (${a.date})`)
       })
@@ -417,14 +482,14 @@ function makePdf(jsPDF, docTitle, data){
 
     // Languages
     if(data.languages?.length){
-      addSectionHeader("Languages")
+      addSectionHeader(labels.languages)
       y = addTextBlock(data.languages.map(l=>`${l.name}: ${l.level}`).join(" • "))
       y+=12
     }
 
     // Projects
     if(data.projects?.length){
-      addSectionHeader("Projects")
+      addSectionHeader(labels.projects)
       data.projects.forEach(p=>{
         doc.setFont('Helvetica','bold').setFontSize(12).text(p.name,M,y); y+=14
         doc.setFont('Times','italic').setFontSize(11)
@@ -439,13 +504,15 @@ function makePdf(jsPDF, docTitle, data){
     doc.setFont('Times','normal').setFontSize(11)
     y = addTextBlock(`${data.date}`)
     y+=20
-    y = addTextBlock("Dear Hiring Manager,")
+    const recipient = localizeRecipient(data.recipient, labels)
+    y = addTextBlock(`${labels.dear} ${recipient},`)
     y+=20
     data.body.forEach(p=>{ y = addTextBlock(p); y+=20 })
-    y = addTextBlock(data.closing)
+    y = addTextBlock(localizeClosing(data.closing, labels))
   }
 
-  doc.save(`${company.value}_${position.value}_${docTitle}.pdf`)
+  const fileSuffix = docType === 'resume' ? 'RESUME' : 'COVER_LETTER'
+  doc.save(`${company.value}_${position.value}_${fileSuffix}.pdf`)
 }
 
 
