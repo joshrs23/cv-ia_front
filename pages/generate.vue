@@ -466,12 +466,13 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
 
     // Contact in one line
     doc.setFont('Times','normal').setFontSize(11)
+    const githubValue = String(data.personalInformation?.github || "").trim()
     const contact = [
       `Email: ${data.personalInformation?.email || ""}`,
       `Phone: ${data.personalInformation?.phone || ""}`,
       `Location: ${data.personalInformation?.location || ""}`,
       `LinkedIn: ${data.personalInformation?.linkedin || ""}`,
-      `GitHub: ${data.personalInformation?.github || ""}`
+      ...(githubValue ? [`GitHub: ${githubValue}`] : [])
     ].filter(Boolean).join("   •   ")
     y = addTextBlock(contact)
     y+=10

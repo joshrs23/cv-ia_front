@@ -514,12 +514,13 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
     doc.text(data.professionalHeadline || '', M, y)
     y += 24
     doc.setFont('Times', 'normal').setFontSize(11)
+    const githubValue = String(data.personalInformation?.github || '').trim()
     const contact = [
       `Email: ${data.personalInformation?.email || ''}`,
       `Phone: ${data.personalInformation?.phone || ''}`,
       `Location: ${data.personalInformation?.location || ''}`,
       `LinkedIn: ${data.personalInformation?.linkedin || ''}`,
-      `GitHub: ${data.personalInformation?.github || ''}`
+      ...(githubValue ? [`GitHub: ${githubValue}`] : [])
     ].join('   •   ')
     y = addTextBlock(contact)
     y += 10
