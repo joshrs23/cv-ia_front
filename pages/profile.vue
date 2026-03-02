@@ -30,6 +30,8 @@ const editingTechnology = ref<{ expIndex: number; techIndex: number } | null>(nu
 const technologyEditDraft = ref('');
 const dragExperienceFrom = ref<number | null>(null);
 const dragProjectFrom = ref<number | null>(null);
+const selectedCvFile = ref<File | null>(null);
+const isImporting = ref(false);
 
 const showToast = (message: string, type: 'success' | 'error' = 'success') => {
   toast.message = message;
@@ -282,9 +284,14 @@ const removeAchievement = async (expIndex: number, achievementIndex: number) => 
   }
 };
 
-const uploadPdf = async (event: Event) => {
-  const file = (event.target as HTMLInputElement).files?.[0];
-  if (!file || !token.value) return;
+const handleCvFileChange = (event: Event) => {
+  const file = (event.target as HTMLInputElement).files?.[0] || null;
+  selectedCvFile.value = file;
+};
+
+const importCvFile = async () => {
+  const file = selectedCvFile.value;
+  if (!file || !token.value || isImporting.value) return;
   const name = file.name.toLowerCase();
   const validExt = name.endsWith('.pdf') || name.endsWith('.doc') || name.endsWith('.docx');
   if (!validExt) {
@@ -293,15 +300,19 @@ const uploadPdf = async (event: Event) => {
   }
   const formData = new FormData();
   formData.append('cv', file);
+  isImporting.value = true;
   try {
     await $fetch(`${$config.public.apiBase}/users/import-cv`, {
       method: 'POST', body: formData, headers: { Authorization: `Bearer ${token.value}` }
     });
     await loadProfile();
+    selectedCvFile.value = null;
     showToast('CV imported and merged into profile.');
   } catch (err: any) {
     apiError.value = err?.data?.message || err?.message || 'Could not import CV';
     showToast('Could not import CV', 'error');
+  } finally {
+    isImporting.value = false;
   }
 };
 
@@ -580,14 +591,21 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
     </section>
 
     <section id="section-import" class="panel">
-      <button class="panel-head" @click="toggleSection('import')"><div><h2>Import and CV</h2><p>Quick Information Import Tools</p></div><span>{{ sectionOpen.import ? 'Hide' : 'Show' }}</span></button>
+      <button class="panel-head" @click="toggleSection('import')"><div><h2>Import CV</h2><p>Upload a PDF or Word file to extract and merge profile information</p></div><span>{{ sectionOpen.import ? 'Hide' : 'Show' }}</span></button>
       <div v-show="sectionOpen.import" class="panel-body">
         <div class="import-row">
           <input
             type="file"
             accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            @change="uploadPdf"
+            @change="handleCvFileChange"
           />
+          <button class="btn-ghost import-btn" :disabled="!selectedCvFile || isImporting" @click="importCvFile">
+            <svg v-if="isImporting" class="spinner-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-opacity="0.25" stroke-width="4" />
+              <path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
+            </svg>
+            <span>{{ isImporting ? 'Importing...' : 'Import' }}</span>
+          </button>
         </div>
       </div>
     </section>
@@ -648,15 +666,22 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
 .empty-state p { margin: 0 0 0.45rem; color: #475569; }
 .btn-ghost { border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.45rem 0.7rem; background: #fff; color: #334155; cursor: pointer; }
 .btn-ghost:hover { background: #f8fafc; }
+.btn-ghost:disabled { opacity: 0.7; cursor: not-allowed; }
 .icon-btn { border: 1px solid #cbd5e1; border-radius: 999px; width: 1.75rem; height: 1.75rem; display: inline-flex; align-items: center; justify-content: center; background: #fff; cursor: pointer; }
 .icon-btn.danger { border-color: #fecaca; color: #b42318; }
 .icon-btn.danger:hover { background: #fef2f2; }
 .import-row { display: grid; grid-template-columns: 1fr auto; gap: 0.7rem; align-items: center; }
+.import-btn { display: inline-flex; align-items: center; gap: 0.45rem; justify-content: center; min-width: 112px; }
+.spinner-icon { width: 0.95rem; height: 0.95rem; animation: spin 1s linear infinite; }
 .toast { position: fixed; right: 1rem; bottom: 1rem; border-radius: 10px; padding: 0.65rem 0.8rem; color: #fff; z-index: 60; box-shadow: 0 10px 25px #00000022; }
 .toast.success { background: #15803d; }
 .toast.error { background: #b42318; }
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 @media (max-width: 900px) {
   .form-grid { grid-template-columns: 1fr; }
   .save-bar { top: 3.8rem; }
