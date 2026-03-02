@@ -142,6 +142,10 @@ async function remove(id){
   loadHistory()
 }
 
+function openEditor(id){
+  navigateTo(`/editor/${id}`)
+}
+
 /* ╔═ 4. GENERATE & SAVE ═════════════════════════════════════ */
 async function generate () {
   if (isGenerating.value) return
@@ -583,6 +587,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
         <div class="space-x-2">
           <button class="text-blue-600 text-sm" @click="download('resume',      e.resume, e.cvLanguage, e.company, e.position)">CV PDF</button>
           <button class="text-blue-600 text-sm" @click="download('coverLetter', e.coverLetter, e.cvLanguage, e.company, e.position)">CL PDF</button>
+          <button class="text-emerald-700 text-sm" @click="openEditor(e._id)">Edit</button>
           <button class="text-red-600  text-sm" @click="remove(e._id)">Delete</button>
         </div>
       </div>
