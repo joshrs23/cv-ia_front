@@ -13,6 +13,7 @@ const login = async ()=> {
       body:form
     });
     if (res.success){
+      if (!res.user?.cvLanguage) res.user.cvLanguage = 'English';
       localStorage.setItem('token', res.token);
       localStorage.setItem('user', JSON.stringify(res.user));
       navigateTo('/dashboard');

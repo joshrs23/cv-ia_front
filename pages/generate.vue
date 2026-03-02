@@ -19,6 +19,19 @@ const errorMessage = ref('')
 const successMessage = ref('')
 const debugSchemaVersion = ref('')
 const isGenerating = ref(false)
+const ALLOWED_LANGUAGES = ['English', 'Spanish', 'French']
+
+function readSessionCvLanguage(){
+  if (!process.client) return 'English'
+  try {
+    const raw = localStorage.getItem('user')
+    if (!raw) return 'English'
+    const user = JSON.parse(raw)
+    return ALLOWED_LANGUAGES.includes(user?.cvLanguage) ? user.cvLanguage : 'English'
+  } catch {
+    return 'English'
+  }
+}
 
 function isObject(value){
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -48,6 +61,9 @@ function validateCoverLetterShape(coverLetter){
 
 /* ╔═ 3. HISTORY CRUD ════════════════════════════════════════ */
 onMounted(loadHistory)
+onMounted(() => {
+  outputLanguage.value = readSessionCvLanguage()
+})
 async function loadHistory () {
   const r = await $fetch(`${cfg.public.apiBase}/entries/list`, {
     headers:{ Authorization:`Bearer ${token}` }

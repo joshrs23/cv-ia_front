@@ -14,6 +14,7 @@ const toast = reactive({ visible: false, type: 'success' as 'success' | 'error',
 
 const profile = reactive<any>({
   linkedin: '', github: '', phone: '', location: '', about: '',
+  cvLanguage: 'English',
   skills: [], languages: [], awards: [], projects: [], experiences: [], educations: []
 });
 
@@ -90,6 +91,11 @@ const persistProfile = async (opts?: { silent?: boolean; toastMessage?: string }
     await $fetch(`${$config.public.apiBase}/users/update`, {
       method: 'POST', body: profile, headers: { Authorization: `Bearer ${token.value}` }
     });
+    if (process.client) {
+      const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+      currentUser.cvLanguage = profile.cvLanguage || 'English';
+      localStorage.setItem('user', JSON.stringify(currentUser));
+    }
     lastSavedSnapshot.value = snapshotProfile();
     apiError.value = '';
     if (!opts?.silent) showToast(opts?.toastMessage || 'Saved correctamente.', 'success');
@@ -116,6 +122,12 @@ const loadProfile = async () => {
   const res: any = await $fetch(`${$config.public.apiBase}/users/me`, { headers: { Authorization: `Bearer ${token.value}` } });
   if (!res.success) return navigateTo('/login');
   Object.assign(profile, res.user);
+  if (!['English', 'Spanish', 'French'].includes(profile.cvLanguage)) {
+    profile.cvLanguage = 'English';
+  }
+  if (process.client) {
+    localStorage.setItem('user', JSON.stringify(res.user));
+  }
   profile.experiences.forEach((exp: any) => {
     if (exp.startDate) exp.startDate = exp.startDate.slice(0, 10);
     if (exp.endDate) exp.endDate = exp.endDate.slice(0, 10);
@@ -417,6 +429,15 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
             <label for="location">Location</label>
             <input id="location" v-model="profile.location" class="input" placeholder="City, Country" />
             <small>Example: Montreal, Canada.</small>
+          </div>
+          <div class="field">
+            <label for="cvLanguage">CV Language</label>
+            <select id="cvLanguage" v-model="profile.cvLanguage" class="input">
+              <option>English</option>
+              <option>Spanish</option>
+              <option>French</option>
+            </select>
+            <small>Default language used when generating resume and cover letter.</small>
           </div>
         </div>
         <div class="field">
