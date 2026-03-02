@@ -66,6 +66,7 @@ const form = reactive({
   resume: {},
   coverLetter: {}
 })
+const skillDrafts = reactive({})
 
 function getPdfLabels(language){
   return PDF_I18N[language] || PDF_I18N.English
@@ -103,11 +104,13 @@ function addSkillCategory(){
     key = `Category${index}`
   }
   form.resume.skills[key] = []
+  skillDrafts[key] = ''
 }
 
 function removeSkillCategory(key){
   if (!form.resume.skills || typeof form.resume.skills !== 'object') return
   delete form.resume.skills[key]
+  delete skillDrafts[key]
 }
 
 function renameSkillCategory(oldKey, newKey){
@@ -117,6 +120,23 @@ function renameSkillCategory(oldKey, newKey){
   if (Object.prototype.hasOwnProperty.call(form.resume.skills, trimmed)) return
   form.resume.skills[trimmed] = form.resume.skills[oldKey]
   delete form.resume.skills[oldKey]
+  skillDrafts[trimmed] = skillDrafts[oldKey] ?? (Array.isArray(form.resume.skills[trimmed]) ? form.resume.skills[trimmed].join(', ') : '')
+  delete skillDrafts[oldKey]
+}
+
+function commitSkillDraft(key){
+  const raw = String(skillDrafts[key] ?? '')
+  const parsed = raw.split(',').map((s) => s.trim()).filter(Boolean)
+  form.resume.skills[key] = parsed
+  skillDrafts[key] = parsed.join(', ')
+}
+
+function commitAllSkillDrafts(){
+  Object.keys(form.resume.skills || {}).forEach((key) => {
+    if (Object.prototype.hasOwnProperty.call(skillDrafts, key)) {
+      commitSkillDraft(key)
+    }
+  })
 }
 
 function addItem(listName, factory){
@@ -191,6 +211,10 @@ async function loadEntry(){
     }
     const normalized = normalizeEntry(r.entry)
     Object.assign(form, normalized)
+    Object.keys(skillDrafts).forEach((key) => delete skillDrafts[key])
+    Object.keys(form.resume.skills || {}).forEach((key) => {
+      skillDrafts[key] = Array.isArray(form.resume.skills[key]) ? form.resume.skills[key].join(', ') : ''
+    })
   } catch (err) {
     errorMessage.value = err?.data?.message || err?.message || 'Unable to load entry'
   } finally {
@@ -202,6 +226,7 @@ async function save(){
   if (saving.value) return
   errorMessage.value = ''
   successMessage.value = ''
+  commitAllSkillDrafts()
   const contractValidation = validateGenerationResultContract({
     schemaVersion: '1.0',
     resume: form.resume,
@@ -239,6 +264,7 @@ async function save(){
 
 async function download(kind){
   if (downloading.value) return
+  commitAllSkillDrafts()
   const payload = kind === 'resume' ? form.resume : form.coverLetter
   const contractValidation = validateGenerationResultContract({
     schemaVersion: '1.0',
@@ -484,8 +510,10 @@ onMounted(loadEntry)
             <label class="label mt-2">Skills (comma separated)</label>
             <input
               class="input mb-0"
-              :value="Array.isArray(values) ? values.join(', ') : ''"
-              @input="form.resume.skills[key] = $event.target.value.split(',').map(s => s.trim()).filter(Boolean)"
+              :value="skillDrafts[key] ?? (Array.isArray(values) ? values.join(', ') : '')"
+              @input="skillDrafts[key] = $event.target.value"
+              @blur="commitSkillDraft(key)"
+              @keydown.enter.prevent="commitSkillDraft(key)"
             />
           </div>
           <button class="btn-secondary" @click="addSkillCategory">Add Category</button>
