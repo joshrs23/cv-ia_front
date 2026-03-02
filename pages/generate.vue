@@ -21,6 +21,7 @@ const debugSchemaVersion = ref('')
 const isGenerating = ref(false)
 const profileCompletion = ref(null)
 const minimumRequiredCompletion = ref(50)
+const minimumJobDescriptionLength = ref(400)
 const ALLOWED_LANGUAGES = ['English', 'Spanish', 'French']
 const PDF_I18N = {
   English: {
@@ -165,6 +166,11 @@ function openEditor(id){
 /* ╔═ 4. GENERATE & SAVE ═════════════════════════════════════ */
 async function generate () {
   if (isGenerating.value) return
+  const jdLength = String(jd.value || '').trim().length
+  if (jdLength < minimumJobDescriptionLength.value) {
+    errorMessage.value = `Job description must be at least ${minimumJobDescriptionLength.value} characters. Current length: ${jdLength}.`
+    return
+  }
   if (profileCompletion.value && profileCompletion.value.percent < minimumRequiredCompletion.value) {
     const missing = Array.isArray(profileCompletion.value.missing) ? profileCompletion.value.missing.join(', ') : ''
     errorMessage.value = `Your profile is ${profileCompletion.value.percent}% complete. Minimum required is ${minimumRequiredCompletion.value}%.${missing ? ` Missing: ${missing}.` : ''}`
@@ -221,6 +227,11 @@ async function generate () {
         ? err.data.profileCompletion.missing.join(', ')
         : ''
       errorMessage.value = `${backendMessage}${missing ? ` Missing: ${missing}.` : ''}`
+    } else if (err?.data?.code === 'JOB_DESCRIPTION_TOO_SHORT') {
+      if (typeof err?.data?.minimumRequired === 'number') {
+        minimumJobDescriptionLength.value = err.data.minimumRequired
+      }
+      errorMessage.value = backendMessage
     } else {
       errorMessage.value = backendMessage
     }
@@ -590,6 +601,9 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
     <option>French</option>
   </select>
   <textarea v-model="jd"     placeholder="Paste the job description" class="textarea h-40"/>
+  <p class="text-xs mb-3" :class="String(jd || '').trim().length >= minimumJobDescriptionLength ? 'text-emerald-700' : 'text-amber-700'">
+    Job description length: {{ String(jd || '').trim().length }} / {{ minimumJobDescriptionLength }} (minimum)
+  </p>
 
   <button class="btn inline-flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed" :disabled="isGenerating" @click="generate">
     <svg v-if="isGenerating" class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
