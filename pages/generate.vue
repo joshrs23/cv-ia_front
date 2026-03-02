@@ -191,7 +191,14 @@ async function generate () {
 }
 
 /* ╔═ 5. PDF GENERATION  – pure json, ATS-safe  ══════════════ */
-async function download(kind, obj, languageOverride){
+function sanitizeFilePart(value){
+  return String(value || '')
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^\w-]/g, '')
+}
+
+async function download(kind, obj, languageOverride, fileCompany, filePosition){
   const isValid = kind === 'resume'
     ? validateResumeShape(obj)
     : validateCoverLetterShape(obj)
@@ -204,7 +211,9 @@ async function download(kind, obj, languageOverride){
   const { jsPDF } = await import('jspdf')        // lazy-client
   const docType = kind==='resume' ? 'resume' : 'coverLetter'
   const languageToUse = ALLOWED_LANGUAGES.includes(languageOverride) ? languageOverride : outputLanguage.value
-  makePdf(jsPDF, docType, obj, languageToUse)
+  const resolvedCompany = sanitizeFilePart(fileCompany || company.value) || 'cv'
+  const resolvedPosition = sanitizeFilePart(filePosition || position.value) || 'document'
+  makePdf(jsPDF, docType, obj, languageToUse, resolvedCompany, resolvedPosition)
 }
 
 function makePdf_oldV(jsPDF, docTitle, md){
@@ -369,7 +378,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
   doc.save(`${company.value}_${position.value}_${docTitle}.pdf`)
 }
 
-function makePdf(jsPDF, docType, data, language = 'English'){
+function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv', filePosition = 'document'){
   const doc = new jsPDF({ unit:'pt', format:'a4' })
   const M=48, WRAP=515, H=842
   let y=64
@@ -514,7 +523,7 @@ function makePdf(jsPDF, docType, data, language = 'English'){
   }
 
   const fileSuffix = docType === 'resume' ? 'RESUME' : 'COVER_LETTER'
-  doc.save(`${company.value}_${position.value}_${fileSuffix}.pdf`)
+  doc.save(`${fileCompany}_${filePosition}_${fileSuffix}.pdf`)
 }
 
 
@@ -572,8 +581,8 @@ function makePdf(jsPDF, docType, data, language = 'English'){
           <small>{{ new Date(e.createdAt).toLocaleString() }}</small>
         </div>
         <div class="space-x-2">
-          <button class="text-blue-600 text-sm" @click="download('resume',      e.resume, e.cvLanguage)">CV PDF</button>
-          <button class="text-blue-600 text-sm" @click="download('coverLetter', e.coverLetter, e.cvLanguage)">CL PDF</button>
+          <button class="text-blue-600 text-sm" @click="download('resume',      e.resume, e.cvLanguage, e.company, e.position)">CV PDF</button>
+          <button class="text-blue-600 text-sm" @click="download('coverLetter', e.coverLetter, e.cvLanguage, e.company, e.position)">CL PDF</button>
           <button class="text-red-600  text-sm" @click="remove(e._id)">Delete</button>
         </div>
       </div>
