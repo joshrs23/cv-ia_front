@@ -282,36 +282,26 @@ const removeAchievement = async (expIndex: number, achievementIndex: number) => 
   }
 };
 
-const importText = async () => {
-  if (!token.value) return;
-  const text = prompt('Paste your LinkedIn text:');
-  if (!text) return;
-  try {
-    await $fetch(`${$config.public.apiBase}/users/import`, {
-      method: 'POST', body: { linkedinText: text }, headers: { Authorization: `Bearer ${token.value}` }
-    });
-    await loadProfile();
-    showToast('LinkedIn data imported.');
-  } catch (err: any) {
-    apiError.value = err?.data?.message || err?.message || 'Could not import LinkedIn';
-    showToast('Import failed', 'error');
-  }
-};
-
 const uploadPdf = async (event: Event) => {
   const file = (event.target as HTMLInputElement).files?.[0];
   if (!file || !token.value) return;
+  const name = file.name.toLowerCase();
+  const validExt = name.endsWith('.pdf') || name.endsWith('.doc') || name.endsWith('.docx');
+  if (!validExt) {
+    showToast('Only PDF or Word files are allowed (.pdf, .doc, .docx).', 'error');
+    return;
+  }
   const formData = new FormData();
   formData.append('cv', file);
   try {
-    await $fetch(`${$config.public.apiBase}/users/upload-cv`, {
+    await $fetch(`${$config.public.apiBase}/users/import-cv`, {
       method: 'POST', body: formData, headers: { Authorization: `Bearer ${token.value}` }
     });
     await loadProfile();
-    showToast('PDF uploaded successfully.');
+    showToast('CV imported and merged into profile.');
   } catch (err: any) {
-    apiError.value = err?.data?.message || err?.message || 'Could not upload PDF';
-    showToast('Could not upload PDF', 'error');
+    apiError.value = err?.data?.message || err?.message || 'Could not import CV';
+    showToast('Could not import CV', 'error');
   }
 };
 
@@ -592,7 +582,13 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
     <section id="section-import" class="panel">
       <button class="panel-head" @click="toggleSection('import')"><div><h2>Import and CV</h2><p>Quick Information Import Tools</p></div><span>{{ sectionOpen.import ? 'Hide' : 'Show' }}</span></button>
       <div v-show="sectionOpen.import" class="panel-body">
-        <div class="import-row"><button class="btn-ghost" @click="importText">Import LinkedIn text</button><input type="file" accept="application/pdf" @change="uploadPdf" /></div>
+        <div class="import-row">
+          <input
+            type="file"
+            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            @change="uploadPdf"
+          />
+        </div>
       </div>
     </section>
 

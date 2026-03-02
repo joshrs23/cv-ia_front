@@ -19,6 +19,8 @@ const errorMessage = ref('')
 const successMessage = ref('')
 const debugSchemaVersion = ref('')
 const isGenerating = ref(false)
+const profileCompletion = ref(null)
+const minimumRequiredCompletion = ref(50)
 const ALLOWED_LANGUAGES = ['English', 'Spanish', 'French']
 const PDF_I18N = {
   English: {
@@ -128,6 +130,20 @@ onMounted(loadHistory)
 onMounted(() => {
   outputLanguage.value = readSessionCvLanguage()
 })
+onMounted(loadProfileCompletion)
+
+async function loadProfileCompletion () {
+  try {
+    const r = await $fetch(`${cfg.public.apiBase}/users/me`, {
+      headers:{ Authorization:`Bearer ${token}` }
+    })
+    if (r?.success && r?.profileCompletion) {
+      profileCompletion.value = r.profileCompletion
+    }
+  } catch {
+    // silent fallback: generation endpoint still performs final validation
+  }
+}
 async function loadHistory () {
   const r = await $fetch(`${cfg.public.apiBase}/entries/list`, {
     headers:{ Authorization:`Bearer ${token}` }
@@ -149,6 +165,11 @@ function openEditor(id){
 /* ╔═ 4. GENERATE & SAVE ═════════════════════════════════════ */
 async function generate () {
   if (isGenerating.value) return
+  if (profileCompletion.value && profileCompletion.value.percent < minimumRequiredCompletion.value) {
+    const missing = Array.isArray(profileCompletion.value.missing) ? profileCompletion.value.missing.join(', ') : ''
+    errorMessage.value = `Your profile is ${profileCompletion.value.percent}% complete. Minimum required is ${minimumRequiredCompletion.value}%.${missing ? ` Missing: ${missing}.` : ''}`
+    return
+  }
   isGenerating.value = true
   errorMessage.value = ''
   successMessage.value = ''
@@ -188,7 +209,21 @@ async function generate () {
     successMessage.value = 'Documents generated successfully.'
     loadHistory()
   } catch (err) {
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to generate documents'
+    const backendMessage = err?.data?.message || err?.message || 'Failed to generate documents'
+    if (err?.data?.code === 'PROFILE_INCOMPLETE') {
+      if (err?.data?.profileCompletion) {
+        profileCompletion.value = err.data.profileCompletion
+      }
+      if (err?.data?.minimumRequired) {
+        minimumRequiredCompletion.value = err.data.minimumRequired
+      }
+      const missing = Array.isArray(err?.data?.profileCompletion?.missing)
+        ? err.data.profileCompletion.missing.join(', ')
+        : ''
+      errorMessage.value = `${backendMessage}${missing ? ` Missing: ${missing}.` : ''}`
+    } else {
+      errorMessage.value = backendMessage
+    }
   } finally {
     isGenerating.value = false
   }
@@ -541,6 +576,9 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
   <InlineNotice :message="successMessage" type="success" />
   <p v-if="debugSchemaVersion" class="text-xs text-gray-500 mb-2">
     Debug schemaVersion: {{ debugSchemaVersion }}
+  </p>
+  <p v-if="profileCompletion" class="text-xs mb-2" :class="profileCompletion.percent >= minimumRequiredCompletion ? 'text-emerald-700' : 'text-amber-700'">
+    Profile completion: {{ profileCompletion.percent }}% (minimum: {{ minimumRequiredCompletion }}%)
   </p>
 
   <input v-model="company"  placeholder="Company"  class="input">
