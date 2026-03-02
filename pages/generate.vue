@@ -176,7 +176,8 @@ async function generate () {
       body:{
         company:company.value, position:position.value,
         jobDescription: jd.value,
-        resume:g.resume, coverLetter:g.coverLetter
+        resume:g.resume, coverLetter:g.coverLetter,
+        cvLanguage: outputLanguage.value
       },
       headers:{ Authorization:`Bearer ${token}` }
     })
@@ -190,7 +191,7 @@ async function generate () {
 }
 
 /* ╔═ 5. PDF GENERATION  – pure json, ATS-safe  ══════════════ */
-async function download(kind, obj){
+async function download(kind, obj, languageOverride){
   const isValid = kind === 'resume'
     ? validateResumeShape(obj)
     : validateCoverLetterShape(obj)
@@ -202,7 +203,8 @@ async function download(kind, obj){
 
   const { jsPDF } = await import('jspdf')        // lazy-client
   const docType = kind==='resume' ? 'resume' : 'coverLetter'
-  makePdf(jsPDF, docType, obj, outputLanguage.value)
+  const languageToUse = ALLOWED_LANGUAGES.includes(languageOverride) ? languageOverride : outputLanguage.value
+  makePdf(jsPDF, docType, obj, languageToUse)
 }
 
 function makePdf_oldV(jsPDF, docTitle, md){
@@ -570,8 +572,8 @@ function makePdf(jsPDF, docType, data, language = 'English'){
           <small>{{ new Date(e.createdAt).toLocaleString() }}</small>
         </div>
         <div class="space-x-2">
-          <button class="text-blue-600 text-sm" @click="download('resume',      e.resume)">CV PDF</button>
-          <button class="text-blue-600 text-sm" @click="download('coverLetter', e.coverLetter)">CL PDF</button>
+          <button class="text-blue-600 text-sm" @click="download('resume',      e.resume, e.cvLanguage)">CV PDF</button>
+          <button class="text-blue-600 text-sm" @click="download('coverLetter', e.coverLetter, e.cvLanguage)">CL PDF</button>
           <button class="text-red-600  text-sm" @click="remove(e._id)">Delete</button>
         </div>
       </div>
