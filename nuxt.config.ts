@@ -6,7 +6,7 @@ export default defineNuxtConfig({
   modules: ['@nuxtjs/tailwindcss'],
   runtimeConfig: {
     public: {
-      apiBase: 'http://23.20.92.32:8003/api'
+      apiBase: 'https://clinicaroma.com/api'
     }
   },
 })
