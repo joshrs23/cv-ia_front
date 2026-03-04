@@ -11,6 +11,8 @@ const lastSavedSnapshot = ref('');
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 const toast = reactive({ visible: false, type: 'success' as 'success' | 'error', message: '' });
+const confirmDialogOpen = ref(false);
+let confirmDialogResolver: null | ((accepted: boolean) => void) = null;
 
 const profile = reactive<any>({
   linkedin: '', github: '', phone: '', location: '', about: '',
@@ -38,6 +40,23 @@ const showToast = (message: string, type: 'success' | 'error' = 'success') => {
   toast.type = type;
   toast.visible = true;
   setTimeout(() => { toast.visible = false; }, 2400);
+};
+
+const askDeleteConfirmation = () => new Promise<boolean>((resolve) => {
+  confirmDialogResolver = resolve;
+  confirmDialogOpen.value = true;
+});
+
+const onConfirmDialogYes = () => {
+  confirmDialogOpen.value = false;
+  if (confirmDialogResolver) confirmDialogResolver(true);
+  confirmDialogResolver = null;
+};
+
+const onConfirmDialogNo = () => {
+  confirmDialogOpen.value = false;
+  if (confirmDialogResolver) confirmDialogResolver(false);
+  confirmDialogResolver = null;
 };
 
 const snapshotProfile = () => JSON.stringify(profile);
@@ -195,6 +214,7 @@ const saveEditedSkill = async (index: number) => {
 };
 
 const removeSkill = async (index: number) => {
+  if (!(await askDeleteConfirmation())) return;
   const removed = profile.skills[index];
   profile.skills.splice(index, 1);
   try {
@@ -207,22 +227,37 @@ const removeSkill = async (index: number) => {
 };
 
 const addLanguage = () => profile.languages.push({ _id: uuid(), name: '', level: 'B1' });
-const removeLanguage = (index: number) => profile.languages.splice(index, 1);
+const removeLanguage = async (index: number) => {
+  if (!(await askDeleteConfirmation())) return;
+  profile.languages.splice(index, 1);
+};
 
 const addExperience = () => profile.experiences.push({
   _id: uuid(), title: '', company: '', startDate: '', endDate: '', description: '',
   location: '', modality: 'On-site', isCurrent: false, technologies: [], achievements: []
 });
-const removeExperience = (index: number) => profile.experiences.splice(index, 1);
+const removeExperience = async (index: number) => {
+  if (!(await askDeleteConfirmation())) return;
+  profile.experiences.splice(index, 1);
+};
 
 const addEducation = () => profile.educations.push({ _id: uuid(), school: '', degree: '', year: '', location: '' });
-const removeEducation = (index: number) => profile.educations.splice(index, 1);
+const removeEducation = async (index: number) => {
+  if (!(await askDeleteConfirmation())) return;
+  profile.educations.splice(index, 1);
+};
 
 const addAward = () => profile.awards.push({ _id: uuid(), title: '', issuer: '', date: '', details: '' });
-const removeAward = (index: number) => profile.awards.splice(index, 1);
+const removeAward = async (index: number) => {
+  if (!(await askDeleteConfirmation())) return;
+  profile.awards.splice(index, 1);
+};
 
 const addProject = () => profile.projects.push({ _id: uuid(), name: '', role: '', description: '', technologies: '', date: '' });
-const removeProject = (index: number) => profile.projects.splice(index, 1);
+const removeProject = async (index: number) => {
+  if (!(await askDeleteConfirmation())) return;
+  profile.projects.splice(index, 1);
+};
 
 const addTechnology = async (expIndex: number) => {
   const clean = (technologyDrafts[expIndex] || '').trim();
@@ -261,6 +296,7 @@ const saveEditedTechnology = async (expIndex: number, techIndex: number) => {
 };
 
 const removeTechnology = async (expIndex: number, techIndex: number) => {
+  if (!(await askDeleteConfirmation())) return;
   const removed = profile.experiences[expIndex].technologies[techIndex];
   profile.experiences[expIndex].technologies.splice(techIndex, 1);
   try {
@@ -273,6 +309,7 @@ const removeTechnology = async (expIndex: number, techIndex: number) => {
 };
 
 const removeAchievement = async (expIndex: number, achievementIndex: number) => {
+  if (!(await askDeleteConfirmation())) return;
   const removed = profile.experiences[expIndex].achievements[achievementIndex];
   profile.experiences[expIndex].achievements.splice(achievementIndex, 1);
   try {
@@ -611,6 +648,15 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
     </section>
 
     <transition name="fade"><div v-if="toast.visible" class="toast" :class="toast.type">{{ toast.message }}</div></transition>
+    <ConfirmDialog
+      :open="confirmDialogOpen"
+      title="Delete item"
+      message="Are you sure? This action cannot be undone."
+      confirm-text="Yes, delete"
+      cancel-text="No"
+      @confirm="onConfirmDialogYes"
+      @cancel="onConfirmDialogNo"
+    />
   </div>
 </template>
 

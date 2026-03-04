@@ -1,13 +1,13 @@
-﻿<!-- /pages/generate.vue  â€“ plain-JS Nuxt 3 component -->
+﻿<!-- /pages/generate.vue  - plain-JS Nuxt 3 component -->
 <script setup>
 import { validateGenerationResultContract } from '~/utils/generationResultValidator'
 
-/* Ã¢â€¢â€Ã¢â€¢Â 1. CONFIG + LOGIN REDIRECT Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
+/* Ã¢-â€Ã¢-Â 1. CONFIG + LOGIN REDIRECT Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
 const cfg   = useRuntimeConfig()
 const token = process.client ? localStorage.getItem('token') : null
 onMounted(() => { if (!token) navigateTo('/login') })   // evita SSR loop
 
-/* Ã¢â€¢â€Ã¢â€¢Â 2. REACTIVE STATE  Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
+/* Ã¢-â€Ã¢-Â 2. REACTIVE STATE  Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
 const company  = ref('')
 const position = ref('')
 const jd       = ref('')
@@ -25,6 +25,8 @@ const minimumJobDescriptionLength = ref(400)
 const isHistoryLoading = ref(false)
 const generatedEntryId = ref('')
 const showGenerateToast = ref(false)
+const confirmDialogOpen = ref(false)
+let confirmDialogResolver = null
 const ALLOWED_LANGUAGES = ['English', 'Spanish', 'French']
 const PDF_I18N = {
   English: {
@@ -134,7 +136,7 @@ function validateCoverLetterShape(coverLetter){
     && typeof coverLetter.closing === 'string'
 }
 
-/* Ã¢â€¢â€Ã¢â€¢Â 3. HISTORY CRUD Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
+/* Ã¢-â€Ã¢-Â 3. HISTORY CRUD Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
 onMounted(loadHistory)
 onMounted(() => {
   outputLanguage.value = readSessionCvLanguage()
@@ -165,11 +167,35 @@ async function loadHistory () {
   }
 }
 async function remove(id){
+  if (!(await askDeleteConfirmation())) return
   await $fetch(`${cfg.public.apiBase}/entries/delete`,{
     method:'POST', body:{ id },
     headers:{ Authorization:`Bearer ${token}` }
   })
   loadHistory()
+}
+
+function askDeleteConfirmation(){
+  return new Promise((resolve) => {
+    confirmDialogResolver = resolve
+    confirmDialogOpen.value = true
+  })
+}
+
+function onConfirmDialogYes(){
+  confirmDialogOpen.value = false
+  if (confirmDialogResolver) {
+    confirmDialogResolver(true)
+    confirmDialogResolver = null
+  }
+}
+
+function onConfirmDialogNo(){
+  confirmDialogOpen.value = false
+  if (confirmDialogResolver) {
+    confirmDialogResolver(false)
+    confirmDialogResolver = null
+  }
 }
 
 function openEditor(id){
@@ -348,7 +374,7 @@ function scrollToGenerateForm(){
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-/* Ã¢â€¢â€Ã¢â€¢Â 4. GENERATE & SAVE Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
+/* Ã¢-â€Ã¢-Â 4. GENERATE & SAVE Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
 async function generate () {
   if (isGenerating.value) return
   if (jdLength.value < minimumJobDescriptionLength.value) {
@@ -427,7 +453,7 @@ async function generate () {
   }
 }
 
-/* Ã¢â€¢â€Ã¢â€¢Â 5. PDF GENERATION  â€“ pure json, ATS-safe  Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
+/* Ã¢-â€Ã¢-Â 5. PDF GENERATION  - pure json, ATS-safe  Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
 function sanitizeFilePart(value){
   return String(value || '')
     .trim()
@@ -457,7 +483,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
   /* Ã¢Å¾Å   quick markdown Ã¢â€¡â€™ plain-text with metadata */
   let txt = md
     .replace(/\*\*(.+?)\*\*/g,'$1')          // **bold** Ã¢â€ â€™ plain
-    .replace(/^\s*[-*] /gm,'â€¢ ')             // bullets
+    .replace(/^\s*[-*] /gm,'- ')             // bullets
     .replace(/\[(.*?)\]\((.*?)\)/g,'$1 ($2)')// links
     .replace(/^---$/gm,'')                   // hr
     .trim()
@@ -488,14 +514,14 @@ function makePdf_oldV(jsPDF, docTitle, md){
   doc.setFont('Helvetica','bold').setFontSize(20).text(tagline, M, 40)
   y = 80
 
-  /* Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â contacto: salto por campo Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
+  /* Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â contacto: salto por campo Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
   const contact = []
   while (lines.length && lines[0].trim()) {
     contact.push(lines.shift().trim())
   }
   lines.shift() // blank line
 
-  /* Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â sin acabar contacto buscarmos Professional Headline Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
+  /* Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â sin acabar contacto buscarmos Professional Headline Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
 
 
   const tagProfessionalHeadline    = (lines.shift() || '').trim()
@@ -503,7 +529,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
   doc.setFont('Helvetica').setFontSize(14).text(ProfessionalHeadline, M, 60)
   y += 14
 
-  /* Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
+  /* Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
   // Asocia claves con valores
   const fields = contact.map(l => {
     const lower = l.toLowerCase()
@@ -530,7 +556,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
 
   fields.forEach(([label, value], idx) => {
     const entry = `${label}: ${value}`
-    const sep = line ? '   â€¢   ' : ''
+    const sep = line ? '   -   ' : ''
     const test = line + sep + entry
     const testWidth = doc.getTextWidth(test)
 
@@ -556,7 +582,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
   doc.setLineWidth(1).line(M, y+4, M+WRAP, y+4)
   y += 24
 
-  /* Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
+  /* Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
 
   /* Ã¢Å¾Å’  iterate rest: treat known headings & bullets            */
   const sectionRx = /^(Summary|Skills|Professional Experience|Education|Languages|Awards|Projects)$/i
@@ -592,7 +618,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
       continue
     }
 
-    const indent = l.startsWith('â€¢ ') ? 12 : 0
+    const indent = l.startsWith('- ') ? 12 : 0
     const wrapped = doc.splitTextToSize(l, WRAP - indent)
 
     wrapped.forEach((w, i) => {
@@ -660,7 +686,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
       `Location: ${data.personalInformation?.location || ""}`,
       `LinkedIn: ${data.personalInformation?.linkedin || ""}`,
       ...(githubValue ? [`GitHub: ${githubValue}`] : [])
-    ].filter(Boolean).join("   â€¢   ")
+    ].filter(Boolean).join("   \u2022   ")
     y = addTextBlock(contact)
     y+=10
     doc.setLineWidth(1).line(M, y, M+WRAP, y)
@@ -688,9 +714,9 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
       data.professionalExperience.forEach(exp=>{
         doc.setFont('Helvetica','bold').setFontSize(12).text(exp.title, M, y); y+=14
         doc.setFont('Times','italic').setFontSize(11)
-        y = addTextBlock(`${exp.company}, ${exp.location} (${exp.modality})  ${exp.startDate} â€“ ${exp.endDate}`)
+        y = addTextBlock(`${exp.company}, ${exp.location} (${exp.modality})  ${exp.startDate} \u2013 ${exp.endDate}`)
         exp.responsibilities.forEach(r=>{
-          y = addTextBlock("â€¢ "+r,'Times','normal',11,12)
+          y = addTextBlock("\u2022 "+r,'Times','normal',11,12)
         })
         if(exp.technologies?.length){
           y = addTextBlock(`${labels.technologies}: `+exp.technologies.join(", "),
@@ -724,7 +750,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
     if(data.awards?.length){
       addSectionHeader(labels.awards)
       data.awards.forEach(a=>{
-        y = addTextBlock(`${a.title} â€“ ${a.issuer} (${a.date})`)
+        y = addTextBlock(`${a.title} \u2013 ${a.issuer} (${a.date})`)
       })
       y+=12
     }
@@ -732,7 +758,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
     // Languages
     if(data.languages?.length){
       addSectionHeader(labels.languages)
-      y = addTextBlock(data.languages.map(l=>`${l.name}: ${l.level}`).join(" â€¢ "))
+      y = addTextBlock(data.languages.map(l=>`${l.name}: ${l.level}`).join(" \u2022 "))
       y+=12
     }
 
@@ -742,7 +768,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
       data.projects.forEach(p=>{
         doc.setFont('Helvetica','bold').setFontSize(12).text(p.name,M,y); y+=14
         doc.setFont('Times','italic').setFontSize(11)
-        y = addTextBlock(`${p.role} â€“ ${p.date}`)
+        y = addTextBlock(`${p.role} \u2013 ${p.date}`)
         y = addTextBlock(p.description)
         y+=12
       })
@@ -1026,6 +1052,15 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
   <transition name="fade">
     <div v-if="showGenerateToast" class="generate-toast">Generated and saved to history.</div>
   </transition>
+  <ConfirmDialog
+    :open="confirmDialogOpen"
+    title="Delete item"
+    message="Are you sure? This action cannot be undone."
+    confirm-text="Yes, delete"
+    cancel-text="No"
+    @confirm="onConfirmDialogYes"
+    @cancel="onConfirmDialogNo"
+  />
 </div>
 </template>
 
@@ -1051,3 +1086,4 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
 .fade-enter-active, .fade-leave-active { transition: opacity .2s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>
+

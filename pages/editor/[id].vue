@@ -14,6 +14,8 @@ const errorMessage = ref('')
 const successMessage = ref('')
 const saveState = ref('saved')
 const autosaveEnabled = ref(true)
+const confirmDialogOpen = ref(false)
+let confirmDialogResolver = null
 
 const ALLOWED_LANGUAGES = ['English', 'Spanish', 'French']
 const DATE_YYYY_MM = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -225,6 +227,26 @@ function localizeClosing(closing, labels) {
 function sanitizeFilePart(value) {
   return String(value || '').trim().replace(/\s+/g, '_').replace(/[^\w-]/g, '')
 }
+
+function askDeleteConfirmation() {
+  return new Promise((resolve) => {
+    confirmDialogResolver = resolve
+    confirmDialogOpen.value = true
+  })
+}
+
+function onConfirmDialogYes() {
+  confirmDialogOpen.value = false
+  if (confirmDialogResolver) confirmDialogResolver(true)
+  confirmDialogResolver = null
+}
+
+function onConfirmDialogNo() {
+  confirmDialogOpen.value = false
+  if (confirmDialogResolver) confirmDialogResolver(false)
+  confirmDialogResolver = null
+}
+
 function addSkillCategory() {
   const draftName = String(skillCategoryDraft.value || '').trim()
   const name = draftName || `Category${Object.keys(form.resume.skills || {}).length + 1}`
@@ -235,8 +257,8 @@ function addSkillCategory() {
   skillCategoryDraft.value = ''
 }
 
-function removeSkillCategory(key) {
-  if (!window.confirm(`Delete category "${key}"?`)) return
+async function removeSkillCategory(key) {
+  if (!(await askDeleteConfirmation())) return
   delete form.resume.skills[key]
   delete skillDrafts[key]
 }
@@ -261,7 +283,8 @@ function addSkillChip(key) {
   skillDrafts[key] = ''
 }
 
-function removeSkillChip(key, index) {
+async function removeSkillChip(key, index) {
+  if (!(await askDeleteConfirmation())) return
   form.resume.skills[key].splice(index, 1)
 }
 
@@ -276,7 +299,8 @@ function addTechChip(expIndex) {
   techDrafts[expIndex] = ''
 }
 
-function removeTechChip(expIndex, chipIndex) {
+async function removeTechChip(expIndex, chipIndex) {
+  if (!(await askDeleteConfirmation())) return
   form.resume.professionalExperience[expIndex].technologies.splice(chipIndex, 1)
 }
 
@@ -285,8 +309,8 @@ function addItem(listName, factory) {
   form.resume[listName].push(factory())
 }
 
-function removeItem(listName, index, label = 'item') {
-  if (!window.confirm(`Delete this ${label}?`)) return
+async function removeItem(listName, index, _label = 'item') {
+  if (!(await askDeleteConfirmation())) return
   form.resume[listName].splice(index, 1)
 }
 
@@ -311,8 +335,8 @@ function addCoverParagraph() {
   form.coverLetter.body.push('')
 }
 
-function removeCoverParagraph(index) {
-  if (!window.confirm('Delete this paragraph?')) return
+async function removeCoverParagraph(index) {
+  if (!(await askDeleteConfirmation())) return
   form.coverLetter.body.splice(index, 1)
 }
 
@@ -909,6 +933,15 @@ onUnmounted(() => {
         </div>
       </aside>
     </div>
+    <ConfirmDialog
+      :open="confirmDialogOpen"
+      title="Delete item"
+      message="Are you sure? This action cannot be undone."
+      confirm-text="Yes, delete"
+      cancel-text="No"
+      @confirm="onConfirmDialogYes"
+      @cancel="onConfirmDialogNo"
+    />
   </div>
 </template>
 
