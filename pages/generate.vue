@@ -25,6 +25,8 @@ const minimumJobDescriptionLength = ref(400)
 const isHistoryLoading = ref(false)
 const generatedEntryId = ref('')
 const showGenerateToast = ref(false)
+const copyFeedback = ref('')
+let copyFeedbackTimer = null
 const confirmDialogOpen = ref(false)
 let confirmDialogResolver = null
 const ALLOWED_LANGUAGES = ['English', 'Spanish', 'French']
@@ -372,6 +374,28 @@ function formatCoverLetterPlainText(coverLetter){
 function scrollToGenerateForm(){
   if (!process.client) return
   window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+async function copyGenerated(kind){
+  if (!process.client || !navigator?.clipboard?.writeText) {
+    errorMessage.value = 'Copy is not available in this browser.'
+    return
+  }
+  const text = kind === 'resume'
+    ? formatResumePlainText(result.resume)
+    : formatCoverLetterPlainText(result.coverLetter)
+  if (!text) {
+    errorMessage.value = 'Nothing to copy.'
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(text)
+    copyFeedback.value = kind === 'resume' ? 'Resume copied' : 'Cover letter copied'
+    if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer)
+    copyFeedbackTimer = setTimeout(() => { copyFeedback.value = '' }, 1800)
+  } catch {
+    errorMessage.value = 'Failed to copy text.'
+  }
 }
 
 /* Ã¢-â€Ã¢-Â 4. GENERATE & SAVE Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
@@ -875,6 +899,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
       <div v-if="hasGeneratedResult" class="mt-3 grid gap-2 sm:grid-cols-2">
         <button class="action-btn action-primary" @click="download('resume', result.resume)">CV PDF</button>
         <button class="action-btn action-primary" @click="download('coverLetter', result.coverLetter)">CL PDF</button>
+        <button class="action-btn action-neutral sm:col-span-2" :disabled="!generatedEntryId" @click="openEditor(generatedEntryId)">Edit</button>
       </div>
     </div>
   </section>
@@ -886,11 +911,29 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
     </div>
     <div class="space-y-3">
       <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
-        <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Resume</h4>
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Resume</h4>
+          <button class="copy-btn" @click="copyGenerated('resume')">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.8" />
+              <rect x="4" y="4" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.8" />
+            </svg>
+            <span>Copy</span>
+          </button>
+        </div>
         <pre class="plain-block">{{ formatResumePlainText(result.resume) }}</pre>
       </div>
       <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
-        <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cover Letter</h4>
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cover Letter</h4>
+          <button class="copy-btn" @click="copyGenerated('cover')">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.8" />
+              <rect x="4" y="4" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.8" />
+            </svg>
+            <span>Copy</span>
+          </button>
+        </div>
         <pre class="plain-block">{{ formatCoverLetterPlainText(result.coverLetter) }}</pre>
       </div>
     </div>
@@ -956,6 +999,9 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
   <transition name="fade">
     <div v-if="showGenerateToast" class="generate-toast">Generated and saved to history.</div>
   </transition>
+  <transition name="fade">
+    <div v-if="copyFeedback" class="copy-toast">{{ copyFeedback }}</div>
+  </transition>
   <ConfirmDialog
     :open="confirmDialogOpen"
     title="Delete item"
@@ -987,6 +1033,8 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
   margin: 0.5rem 0 0;
 }
 .generate-toast { @apply fixed right-4 top-20 z-50 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white shadow-lg; }
+.copy-btn { @apply inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100; }
+.copy-toast { @apply fixed right-4 top-32 z-50 rounded-lg bg-slate-800 px-3 py-2 text-xs font-medium text-white shadow-lg; }
 .fade-enter-active, .fade-leave-active { transition: opacity .2s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>
