@@ -401,6 +401,26 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
       </div>
     </section>
 
+    <section id="section-import" class="panel">
+      <button class="panel-head" @click="toggleSection('import')"><div><h2>Import CV</h2><p>Upload a PDF or Word file to extract and merge profile information</p></div><span>{{ sectionOpen.import ? 'Hide' : 'Show' }}</span></button>
+      <div v-show="sectionOpen.import" class="panel-body">
+        <div class="import-row">
+          <input
+            type="file"
+            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            @change="handleCvFileChange"
+          />
+          <button class="btn-ghost import-btn" :disabled="!selectedCvFile || isImporting" @click="importCvFile">
+            <svg v-if="isImporting" class="spinner-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-opacity="0.25" stroke-width="4" />
+              <path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
+            </svg>
+            <span>{{ isImporting ? 'Importing...' : 'Import' }}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <section id="section-contact" class="panel">
       <button class="panel-head" @click="toggleSection('contact')">
         <div><h2>Contact and Summary</h2><p>Profile Basics</p></div>
@@ -587,26 +607,6 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
           <div class="field"><label>Description</label><textarea v-model="project.description" class="textarea" placeholder="Brief Impact Description" /></div>
         </article>
         <button class="btn-ghost" @click="addProject">Add Project</button>
-      </div>
-    </section>
-
-    <section id="section-import" class="panel">
-      <button class="panel-head" @click="toggleSection('import')"><div><h2>Import CV</h2><p>Upload a PDF or Word file to extract and merge profile information</p></div><span>{{ sectionOpen.import ? 'Hide' : 'Show' }}</span></button>
-      <div v-show="sectionOpen.import" class="panel-body">
-        <div class="import-row">
-          <input
-            type="file"
-            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            @change="handleCvFileChange"
-          />
-          <button class="btn-ghost import-btn" :disabled="!selectedCvFile || isImporting" @click="importCvFile">
-            <svg v-if="isImporting" class="spinner-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-opacity="0.25" stroke-width="4" />
-              <path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
-            </svg>
-            <span>{{ isImporting ? 'Importing...' : 'Import' }}</span>
-          </button>
-        </div>
       </div>
     </section>
 
