@@ -884,111 +884,15 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
       <h3 class="text-base font-semibold text-slate-900">Latest Generated Result</h3>
       <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Ready</span>
     </div>
-    <div class="space-y-4">
-      <article class="rounded-lg border border-slate-200 p-3">
-        <h4 class="text-sm font-semibold text-slate-900">{{ result.resume.personalInformation?.name || 'Resume Preview' }}</h4>
-        <p class="mt-1 text-xs text-slate-600">{{ getContactSummary(result.resume) || 'No contact information available.' }}</p>
-        <p class="mt-2 text-sm text-slate-700">{{ result.resume.professionalHeadline || '-' }}</p>
-        <p class="mt-2 text-sm text-slate-700">{{ result.resume.summary || '-' }}</p>
-
-        <div v-if="result.resume.skills && Object.keys(result.resume.skills).length" class="mt-3 space-y-1">
-          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Skills</p>
-          <p
-            v-for="[category, skills] in Object.entries(result.resume.skills)"
-            :key="`result-skills-${category}`"
-            class="text-sm text-slate-700"
-          >
-            <span class="font-medium text-slate-900">{{ category }}:</span>
-            {{ Array.isArray(skills) ? skills.join(', ') : '' }}
-          </p>
-        </div>
-
-        <div v-if="Array.isArray(result.resume.professionalExperience) && result.resume.professionalExperience.length" class="mt-3 space-y-2">
-          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Professional Experience</p>
-          <div
-            v-for="(exp, idx) in result.resume.professionalExperience"
-            :key="`result-professional-${idx}`"
-            class="rounded-md border border-slate-200 p-2"
-          >
-            <p class="text-sm font-medium text-slate-900">{{ exp.title || '-' }}</p>
-            <p class="text-xs text-slate-600">{{ exp.company || '-' }} | {{ exp.location || '-' }}</p>
-            <p class="text-xs text-slate-500">{{ exp.startDate || '-' }} - {{ exp.endDate || '-' }}</p>
-            <ul v-if="Array.isArray(exp.responsibilities) && exp.responsibilities.length" class="mt-1 list-disc pl-5 text-sm text-slate-700">
-              <li v-for="(r, rIdx) in exp.responsibilities" :key="`result-professional-${idx}-r-${rIdx}`">{{ r }}</li>
-            </ul>
-            <p v-if="Array.isArray(exp.technologies) && exp.technologies.length" class="mt-1 text-xs text-slate-600">
-              <span class="font-medium text-slate-800">Technologies:</span> {{ exp.technologies.join(', ') }}
-            </p>
-          </div>
-        </div>
-
-        <div v-if="Array.isArray(result.resume.additionalExperience) && result.resume.additionalExperience.length" class="mt-3 space-y-2">
-          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Additional Experience</p>
-          <div
-            v-for="(exp, idx) in result.resume.additionalExperience"
-            :key="`result-additional-${idx}`"
-            class="rounded-md border border-slate-200 p-2"
-          >
-            <p class="text-sm font-medium text-slate-900">{{ exp.title || '-' }}</p>
-            <p class="text-xs text-slate-600">{{ exp.company || '-' }} | {{ exp.location || '-' }}</p>
-            <p class="text-xs text-slate-500">{{ exp.startDate || '-' }} - {{ exp.endDate || '-' }}</p>
-            <ul v-if="Array.isArray(exp.responsibilities) && exp.responsibilities.length" class="mt-1 list-disc pl-5 text-sm text-slate-700">
-              <li v-for="(r, rIdx) in exp.responsibilities" :key="`result-additional-${idx}-r-${rIdx}`">{{ r }}</li>
-            </ul>
-            <p v-if="Array.isArray(exp.technologies) && exp.technologies.length" class="mt-1 text-xs text-slate-600">
-              <span class="font-medium text-slate-800">Technologies:</span> {{ exp.technologies.join(', ') }}
-            </p>
-          </div>
-        </div>
-
-        <div v-if="Array.isArray(result.resume.education) && result.resume.education.length" class="mt-3 space-y-2">
-          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Education</p>
-          <div
-            v-for="(ed, idx) in result.resume.education"
-            :key="`result-education-${idx}`"
-            class="rounded-md border border-slate-200 p-2"
-          >
-            <p class="text-sm font-medium text-slate-900">{{ ed.degree || '-' }}</p>
-            <p class="text-xs text-slate-600">{{ ed.institution || '-' }} | {{ ed.location || '-' }}</p>
-            <p class="text-xs text-slate-500">{{ ed.startDate || '-' }} - {{ ed.endDate || '-' }}</p>
-          </div>
-        </div>
-
-        <div v-if="Array.isArray(result.resume.awards) && result.resume.awards.length" class="mt-3">
-          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Awards</p>
-          <ul class="mt-1 list-disc pl-5 text-sm text-slate-700">
-            <li v-for="(award, idx) in result.resume.awards" :key="`result-award-${idx}`">{{ award }}</li>
-          </ul>
-        </div>
-
-        <div v-if="Array.isArray(result.resume.languages) && result.resume.languages.length" class="mt-3">
-          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Languages</p>
-          <ul class="mt-1 list-disc pl-5 text-sm text-slate-700">
-            <li v-for="(lang, idx) in result.resume.languages" :key="`result-language-${idx}`">{{ lang }}</li>
-          </ul>
-        </div>
-
-        <div v-if="Array.isArray(result.resume.projects) && result.resume.projects.length" class="mt-3 space-y-2">
-          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Projects</p>
-          <div
-            v-for="(project, idx) in result.resume.projects"
-            :key="`result-project-${idx}`"
-            class="rounded-md border border-slate-200 p-2"
-          >
-            <p class="text-sm font-medium text-slate-900">{{ project.name || '-' }}</p>
-            <ul v-if="Array.isArray(project.description) && project.description.length" class="mt-1 list-disc pl-5 text-sm text-slate-700">
-              <li v-for="(line, lIdx) in project.description" :key="`result-project-${idx}-line-${lIdx}`">{{ line }}</li>
-            </ul>
-          </div>
-        </div>
-      </article>
-      <article class="rounded-lg border border-slate-200 p-3">
-        <h4 class="text-sm font-semibold text-slate-900">Cover Letter Preview</h4>
-        <p class="mt-1 text-xs text-slate-600">{{ result.coverLetter.date || '-' }}</p>
-        <p class="mt-1 text-sm text-slate-700">{{ result.coverLetter.recipient || '-' }}</p>
-        <p class="mt-2 whitespace-pre-wrap text-sm text-slate-700">{{ Array.isArray(result.coverLetter.body) ? result.coverLetter.body.join('\n\n') : '-' }}</p>
-        <p class="mt-2 text-sm text-slate-700">{{ result.coverLetter.closing || '-' }}</p>
-      </article>
+    <div class="space-y-3">
+      <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
+        <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Resume</h4>
+        <pre class="plain-block">{{ formatResumePlainText(result.resume) }}</pre>
+      </div>
+      <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
+        <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cover Letter</h4>
+        <pre class="plain-block">{{ formatCoverLetterPlainText(result.coverLetter) }}</pre>
+      </div>
     </div>
   </section>
 
