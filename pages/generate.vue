@@ -1,13 +1,13 @@
-<!-- /pages/generate.vue  – plain-JS Nuxt 3 component -->
+﻿<!-- /pages/generate.vue  â€“ plain-JS Nuxt 3 component -->
 <script setup>
 import { validateGenerationResultContract } from '~/utils/generationResultValidator'
 
-/* ╔═ 1. CONFIG + LOGIN REDIRECT ═════════════════════════════ */
+/* Ã¢â€¢â€Ã¢â€¢Â 1. CONFIG + LOGIN REDIRECT Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
 const cfg   = useRuntimeConfig()
 const token = process.client ? localStorage.getItem('token') : null
 onMounted(() => { if (!token) navigateTo('/login') })   // evita SSR loop
 
-/* ╔═ 2. REACTIVE STATE  ═════════════════════════════════════ */
+/* Ã¢â€¢â€Ã¢â€¢Â 2. REACTIVE STATE  Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
 const company  = ref('')
 const position = ref('')
 const jd       = ref('')
@@ -22,6 +22,9 @@ const isGenerating = ref(false)
 const profileCompletion = ref(null)
 const minimumRequiredCompletion = ref(50)
 const minimumJobDescriptionLength = ref(400)
+const isHistoryLoading = ref(false)
+const generatedEntryId = ref('')
+const showGenerateToast = ref(false)
 const ALLOWED_LANGUAGES = ['English', 'Spanish', 'French']
 const PDF_I18N = {
   English: {
@@ -67,6 +70,11 @@ const PDF_I18N = {
     sincerely: 'Cordialement'
   }
 }
+
+const jdLength = computed(() => String(jd.value || '').trim().length)
+const hasGeneratedResult = computed(() => {
+  return validateResumeShape(result.resume) && validateCoverLetterShape(result.coverLetter)
+})
 
 function readSessionCvLanguage(){
   if (!process.client) return 'English'
@@ -126,7 +134,7 @@ function validateCoverLetterShape(coverLetter){
     && typeof coverLetter.closing === 'string'
 }
 
-/* ╔═ 3. HISTORY CRUD ════════════════════════════════════════ */
+/* Ã¢â€¢â€Ã¢â€¢Â 3. HISTORY CRUD Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
 onMounted(loadHistory)
 onMounted(() => {
   outputLanguage.value = readSessionCvLanguage()
@@ -146,10 +154,15 @@ async function loadProfileCompletion () {
   }
 }
 async function loadHistory () {
-  const r = await $fetch(`${cfg.public.apiBase}/entries/list`, {
-    headers:{ Authorization:`Bearer ${token}` }
-  })
-  if (r.success) entries.value = r.entries
+  isHistoryLoading.value = true
+  try {
+    const r = await $fetch(`${cfg.public.apiBase}/entries/list`, {
+      headers:{ Authorization:`Bearer ${token}` }
+    })
+    if (r.success) entries.value = r.entries
+  } finally {
+    isHistoryLoading.value = false
+  }
 }
 async function remove(id){
   await $fetch(`${cfg.public.apiBase}/entries/delete`,{
@@ -163,12 +176,183 @@ function openEditor(id){
   navigateTo(`/editor/${id}`)
 }
 
-/* ╔═ 4. GENERATE & SAVE ═════════════════════════════════════ */
+function formatHistoryDate(value){
+  if (!value) return ''
+  try {
+    return new Date(value).toLocaleString()
+  } catch {
+    return String(value)
+  }
+}
+
+function getLanguageBadgeClass(language){
+  if (language === 'Spanish') return 'lang-badge lang-es'
+  if (language === 'French') return 'lang-badge lang-fr'
+  return 'lang-badge lang-en'
+}
+
+function normalizeText(value){
+  return String(value || '').trim()
+}
+
+function getContactSummary(resume){
+  if (!resume?.personalInformation) return ''
+  const pi = resume.personalInformation
+  const list = []
+  if (normalizeText(pi.email)) list.push(`Email: ${pi.email}`)
+  if (normalizeText(pi.phone)) list.push(`Phone: ${pi.phone}`)
+  if (normalizeText(pi.location)) list.push(`Location: ${pi.location}`)
+  if (normalizeText(pi.linkedin)) list.push(`LinkedIn: ${pi.linkedin}`)
+  if (normalizeText(pi.github)) list.push(`GitHub: ${pi.github}`)
+  return list.join(' | ')
+}
+
+function getSkillsPreview(resume){
+  if (!resume?.skills || typeof resume.skills !== 'object') return []
+  return Object.entries(resume.skills).slice(0, 4)
+}
+
+function valueToText(value){
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return normalizeText(value)
+  }
+  if (Array.isArray(value)) {
+    return value.map(valueToText).filter(Boolean).join(', ')
+  }
+  if (typeof value === 'object') {
+    if (normalizeText(value.name)) return normalizeText(value.name)
+    if (normalizeText(value.title)) return normalizeText(value.title)
+    if (normalizeText(value.label)) return normalizeText(value.label)
+    const compact = Object.values(value).map(valueToText).filter(Boolean)
+    return compact.join(' | ')
+  }
+  return ''
+}
+
+function pushIfText(lines, label, value){
+  const text = valueToText(value)
+  if (!text) return
+  if (!label) {
+    lines.push(text)
+    return
+  }
+  if (label.trim() === '-') {
+    lines.push(`- ${text}`)
+    return
+  }
+  lines.push(`${label}: ${text}`)
+}
+
+function formatResumePlainText(resume){
+  if (!resume || typeof resume !== 'object') return ''
+  const lines = []
+  const pi = resume.personalInformation || {}
+
+  pushIfText(lines, '', pi.name)
+  pushIfText(lines, '', resume.professionalHeadline)
+  pushIfText(lines, '', getContactSummary(resume))
+  if (lines.length) lines.push('')
+
+  pushIfText(lines, 'Summary', resume.summary)
+
+  if (resume.skills && typeof resume.skills === 'object' && Object.keys(resume.skills).length) {
+    lines.push('', 'Skills')
+    Object.entries(resume.skills).forEach(([category, list]) => {
+      if (Array.isArray(list) && list.length) {
+        lines.push(`${category}: ${list.filter(Boolean).join(', ')}`)
+      }
+    })
+  }
+
+  const appendExperienceList = (title, list) => {
+    if (!Array.isArray(list) || !list.length) return
+    lines.push('', title)
+    list.forEach((exp) => {
+      if (!exp || typeof exp !== 'object') return
+      const header = [normalizeText(exp.title), normalizeText(exp.company)].filter(Boolean).join(' - ')
+      pushIfText(lines, '', header)
+      const meta = [normalizeText(exp.location), normalizeText(exp.startDate), normalizeText(exp.endDate)].filter(Boolean).join(' | ')
+      pushIfText(lines, '', meta)
+      if (Array.isArray(exp.responsibilities)) {
+        exp.responsibilities.forEach((r) => pushIfText(lines, '-', r))
+      }
+      if (Array.isArray(exp.technologies) && exp.technologies.length) {
+        const technologies = exp.technologies.map(valueToText).filter(Boolean).join(', ')
+        if (technologies) lines.push(`Technologies: ${technologies}`)
+      }
+      lines.push('')
+    })
+  }
+
+  appendExperienceList('Professional Experience', resume.professionalExperience)
+  appendExperienceList('Additional Experience', resume.additionalExperience)
+
+  if (Array.isArray(resume.education) && resume.education.length) {
+    lines.push('', 'Education')
+    resume.education.forEach((ed) => {
+      if (!ed || typeof ed !== 'object') return
+      const header = [normalizeText(ed.degree), normalizeText(ed.institution)].filter(Boolean).join(' - ')
+      pushIfText(lines, '', header)
+      const meta = [normalizeText(ed.location), normalizeText(ed.startDate), normalizeText(ed.endDate)].filter(Boolean).join(' | ')
+      pushIfText(lines, '', meta)
+    })
+  }
+
+  if (Array.isArray(resume.awards) && resume.awards.length) {
+    lines.push('', 'Awards')
+    resume.awards.forEach((a) => pushIfText(lines, '-', a))
+  }
+
+  if (Array.isArray(resume.languages) && resume.languages.length) {
+    lines.push('', 'Languages')
+    resume.languages.forEach((l) => pushIfText(lines, '-', l))
+  }
+
+  if (Array.isArray(resume.projects) && resume.projects.length) {
+    lines.push('', 'Projects')
+    resume.projects.forEach((project) => {
+      if (!project || typeof project !== 'object') return
+      pushIfText(lines, '', project.name)
+      if (Array.isArray(project.description)) {
+        project.description.forEach((d) => pushIfText(lines, '-', d))
+      }
+    })
+  }
+
+  return lines.filter((line, idx, arr) => {
+    if (line !== '') return true
+    return idx > 0 && arr[idx - 1] !== ''
+  }).join('\n')
+}
+
+function formatCoverLetterPlainText(coverLetter){
+  if (!coverLetter || typeof coverLetter !== 'object') return ''
+  const lines = []
+  pushIfText(lines, '', coverLetter.date)
+  pushIfText(lines, '', coverLetter.recipient)
+  if (Array.isArray(coverLetter.body)) {
+    coverLetter.body.forEach((p) => {
+      const text = normalizeText(p)
+      if (!text) return
+      if (lines.length) lines.push('')
+      lines.push(text)
+    })
+  }
+  pushIfText(lines, '', coverLetter.closing)
+  return lines.join('\n')
+}
+
+function scrollToGenerateForm(){
+  if (!process.client) return
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+/* Ã¢â€¢â€Ã¢â€¢Â 4. GENERATE & SAVE Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
 async function generate () {
   if (isGenerating.value) return
-  const jdLength = String(jd.value || '').trim().length
-  if (jdLength < minimumJobDescriptionLength.value) {
-    errorMessage.value = `Job description must be at least ${minimumJobDescriptionLength.value} characters. Current length: ${jdLength}.`
+  if (jdLength.value < minimumJobDescriptionLength.value) {
+    errorMessage.value = `Job description must be at least ${minimumJobDescriptionLength.value} characters. Current length: ${jdLength.value}.`
     return
   }
   if (profileCompletion.value && profileCompletion.value.percent < minimumRequiredCompletion.value) {
@@ -202,7 +386,7 @@ async function generate () {
     result.resume = g.resume
     result.coverLetter = g.coverLetter
 
-    await $fetch(`${cfg.public.apiBase}/entries/add`,{
+    const addEntryResponse = await $fetch(`${cfg.public.apiBase}/entries/add`,{
       method:'POST',
       body:{
         company:company.value, position:position.value,
@@ -212,8 +396,11 @@ async function generate () {
       },
       headers:{ Authorization:`Bearer ${token}` }
     })
+    generatedEntryId.value = addEntryResponse?.entry?._id || ''
+    showGenerateToast.value = true
+    setTimeout(() => { showGenerateToast.value = false }, 2200)
     successMessage.value = 'Documents generated successfully.'
-    loadHistory()
+    await loadHistory()
   } catch (err) {
     const backendMessage = err?.data?.message || err?.message || 'Failed to generate documents'
     if (err?.data?.code === 'PROFILE_INCOMPLETE') {
@@ -240,7 +427,7 @@ async function generate () {
   }
 }
 
-/* ╔═ 5. PDF GENERATION  – pure json, ATS-safe  ══════════════ */
+/* Ã¢â€¢â€Ã¢â€¢Â 5. PDF GENERATION  â€“ pure json, ATS-safe  Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
 function sanitizeFilePart(value){
   return String(value || '')
     .trim()
@@ -267,10 +454,10 @@ async function download(kind, obj, languageOverride, fileCompany, filePosition){
 }
 
 function makePdf_oldV(jsPDF, docTitle, md){
-  /* ➊  quick markdown ⇒ plain-text with metadata */
+  /* Ã¢Å¾Å   quick markdown Ã¢â€¡â€™ plain-text with metadata */
   let txt = md
-    .replace(/\*\*(.+?)\*\*/g,'$1')          // **bold** → plain
-    .replace(/^\s*[-*] /gm,'• ')             // bullets
+    .replace(/\*\*(.+?)\*\*/g,'$1')          // **bold** Ã¢â€ â€™ plain
+    .replace(/^\s*[-*] /gm,'â€¢ ')             // bullets
     .replace(/\[(.*?)\]\((.*?)\)/g,'$1 ($2)')// links
     .replace(/^---$/gm,'')                   // hr
     .trim()
@@ -280,7 +467,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
   const M=48, WRAP=515, H=842
   let y=64
 
-  /* ➋  header block … first 2 non-empty lines = name & tagline */
+  /* Ã¢Å¾â€¹  header block Ã¢â‚¬Â¦ first 2 non-empty lines = name & tagline */
   const lines = txt.split('\n')
 
   //const name    = (lines.shift() || '').trim()
@@ -301,14 +488,14 @@ function makePdf_oldV(jsPDF, docTitle, md){
   doc.setFont('Helvetica','bold').setFontSize(20).text(tagline, M, 40)
   y = 80
 
-  /* ═════════ contacto: salto por campo ═════════════ */
+  /* Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â contacto: salto por campo Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
   const contact = []
   while (lines.length && lines[0].trim()) {
     contact.push(lines.shift().trim())
   }
   lines.shift() // blank line
 
-  /* ═════════ sin acabar contacto buscarmos Professional Headline ═════════════ */
+  /* Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â sin acabar contacto buscarmos Professional Headline Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
 
 
   const tagProfessionalHeadline    = (lines.shift() || '').trim()
@@ -316,7 +503,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
   doc.setFont('Helvetica').setFontSize(14).text(ProfessionalHeadline, M, 60)
   y += 14
 
-  /* ══════════════════════════════════════════════ */
+  /* Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
   // Asocia claves con valores
   const fields = contact.map(l => {
     const lower = l.toLowerCase()
@@ -343,7 +530,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
 
   fields.forEach(([label, value], idx) => {
     const entry = `${label}: ${value}`
-    const sep = line ? '   •   ' : ''
+    const sep = line ? '   â€¢   ' : ''
     const test = line + sep + entry
     const testWidth = doc.getTextWidth(test)
 
@@ -360,7 +547,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
     }
   })
 
-  // Última línea pendiente
+  // ÃƒÅ¡ltima lÃƒÂ­nea pendiente
   if (line) {
     doc.text(line, M, y)
     y += 14
@@ -369,9 +556,9 @@ function makePdf_oldV(jsPDF, docTitle, md){
   doc.setLineWidth(1).line(M, y+4, M+WRAP, y+4)
   y += 24
 
-  /* ══════════════════════════════════════════════ */
+  /* Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â */
 
-  /* ➌  iterate rest: treat known headings & bullets            */
+  /* Ã¢Å¾Å’  iterate rest: treat known headings & bullets            */
   const sectionRx = /^(Summary|Skills|Professional Experience|Education|Languages|Awards|Projects)$/i
 
   const sectionsWithSubBlocks = ['Professional Experience', 'Education', 'Projects']
@@ -393,7 +580,7 @@ function makePdf_oldV(jsPDF, docTitle, md){
     //const l = raw.trimEnd()
     const l = raw.trim()
 
-    // ⬛ Encabezado de sección
+    // Ã¢Â¬â€º Encabezado de secciÃƒÂ³n
     if (sectionRx.test(l)) {
       currentSection = l.trim()
       doc.setFont('Helvetica', 'bold').setFontSize(14).text(currentSection, M, y)
@@ -405,13 +592,13 @@ function makePdf_oldV(jsPDF, docTitle, md){
       continue
     }
 
-    const indent = l.startsWith('• ') ? 12 : 0
+    const indent = l.startsWith('â€¢ ') ? 12 : 0
     const wrapped = doc.splitTextToSize(l, WRAP - indent)
 
     wrapped.forEach((w, i) => {
       if (y > H - M) { doc.addPage(); y = 48 }
 
-      // Negrita solo si estamos en secciones permitidas y es primera línea del bloque
+      // Negrita solo si estamos en secciones permitidas y es primera lÃƒÂ­nea del bloque
       if (newBlock && i === 0 && sectionsWithSubBlocks.includes(currentSection)) {
         doc.setFont('Helvetica', 'bold')
       } else {
@@ -473,7 +660,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
       `Location: ${data.personalInformation?.location || ""}`,
       `LinkedIn: ${data.personalInformation?.linkedin || ""}`,
       ...(githubValue ? [`GitHub: ${githubValue}`] : [])
-    ].filter(Boolean).join("   •   ")
+    ].filter(Boolean).join("   â€¢   ")
     y = addTextBlock(contact)
     y+=10
     doc.setLineWidth(1).line(M, y, M+WRAP, y)
@@ -501,9 +688,9 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
       data.professionalExperience.forEach(exp=>{
         doc.setFont('Helvetica','bold').setFontSize(12).text(exp.title, M, y); y+=14
         doc.setFont('Times','italic').setFontSize(11)
-        y = addTextBlock(`${exp.company}, ${exp.location} (${exp.modality})  ${exp.startDate} – ${exp.endDate}`)
+        y = addTextBlock(`${exp.company}, ${exp.location} (${exp.modality})  ${exp.startDate} â€“ ${exp.endDate}`)
         exp.responsibilities.forEach(r=>{
-          y = addTextBlock("• "+r,'Times','normal',11,12)
+          y = addTextBlock("â€¢ "+r,'Times','normal',11,12)
         })
         if(exp.technologies?.length){
           y = addTextBlock(`${labels.technologies}: `+exp.technologies.join(", "),
@@ -537,7 +724,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
     if(data.awards?.length){
       addSectionHeader(labels.awards)
       data.awards.forEach(a=>{
-        y = addTextBlock(`${a.title} – ${a.issuer} (${a.date})`)
+        y = addTextBlock(`${a.title} â€“ ${a.issuer} (${a.date})`)
       })
       y+=12
     }
@@ -545,7 +732,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
     // Languages
     if(data.languages?.length){
       addSectionHeader(labels.languages)
-      y = addTextBlock(data.languages.map(l=>`${l.name}: ${l.level}`).join(" • "))
+      y = addTextBlock(data.languages.map(l=>`${l.name}: ${l.level}`).join(" â€¢ "))
       y+=12
     }
 
@@ -555,7 +742,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
       data.projects.forEach(p=>{
         doc.setFont('Helvetica','bold').setFontSize(12).text(p.name,M,y); y+=14
         doc.setFont('Times','italic').setFontSize(11)
-        y = addTextBlock(`${p.role} – ${p.date}`)
+        y = addTextBlock(`${p.role} â€“ ${p.date}`)
         y = addTextBlock(p.description)
         y+=12
       })
@@ -582,85 +769,285 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
 </script>
 
 <template>
-<div class="max-w-3xl mx-auto">
-  <h1 class="text-2xl font-bold mb-6">Generate ATS-friendly Resume &amp; Cover Letter</h1>
+<div class="mx-auto max-w-5xl space-y-6">
+  <div class="space-y-2">
+    <h1 class="text-2xl font-bold text-slate-900">Generate ATS-friendly Resume &amp; Cover Letter</h1>
+    <p class="text-sm text-slate-600">Fill job target details, paste the job description, and generate tailored documents.</p>
+  </div>
+
   <InlineNotice :message="errorMessage" type="error" />
   <InlineNotice :message="successMessage" type="success" />
-  <p v-if="debugSchemaVersion" class="text-xs text-gray-500 mb-2">
-    Debug schemaVersion: {{ debugSchemaVersion }}
-  </p>
-  <p v-if="profileCompletion" class="text-xs mb-2" :class="profileCompletion.percent >= minimumRequiredCompletion ? 'text-emerald-700' : 'text-amber-700'">
-    Profile completion: {{ profileCompletion.percent }}% (minimum: {{ minimumRequiredCompletion }}%)
-  </p>
 
-  <input v-model="company"  placeholder="Company"  class="input">
-  <input v-model="position" placeholder="Position" class="input">
-  <label class="block text-sm font-medium text-gray-700 mb-1">Language</label>
-  <select v-model="outputLanguage" class="input">
-    <option>English</option>
-    <option>Spanish</option>
-    <option>French</option>
-  </select>
-  <textarea v-model="jd"     placeholder="Paste the job description" class="textarea h-40"/>
-  <p class="text-xs mb-3" :class="String(jd || '').trim().length >= minimumJobDescriptionLength ? 'text-emerald-700' : 'text-amber-700'">
-    Job description length: {{ String(jd || '').trim().length }} / {{ minimumJobDescriptionLength }} (minimum)
-  </p>
-
-  <button class="btn inline-flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed" :disabled="isGenerating" @click="generate">
-    <svg v-if="isGenerating" class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-      <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-    </svg>
-    <span>{{ isGenerating ? 'Generating...' : 'Generate' }}</span>
-  </button>
-
-  <!-- live result downloads -->
-  <div v-if="result.resume" class="mt-4 space-x-2">
-    <button class="btn" @click="download('resume',      result.resume)">📄 Resume PDF</button>
-    <button class="btn" @click="download('coverLetter', result.coverLetter)">📝 Cover PDF</button>
-  </div>
-
-  <!-- previews -->
-  <div v-if="result.resume" class="bg-white p-4 mt-6 rounded shadow">
-    <h3 class="font-semibold">Preview – Resume</h3>
-    <pre class="whitespace-pre-wrap font-mono text-sm">{{ result.resume }}</pre>
-    <h3 class="mt-4 font-semibold">Preview – Cover Letter</h3>
-    <pre class="whitespace-pre-wrap font-mono text-sm">{{ result.coverLetter }}</pre>
-  </div>
-
-  <!-- history list -->
-  <div class="mt-10">
-    <h3 class="text-xl font-semibold mb-2">History ({{ entries.length }})</h3>
-    <div v-for="e in entries" :key="e._id" class="border rounded mb-4 p-4">
-      <div class="flex justify-between">
-        <div>
-          <strong>{{ e.company }}</strong> — {{ e.position }}<br>
-          <small>{{ new Date(e.createdAt).toLocaleString() }}</small>
-        </div>
-        <div class="space-x-2">
-          <button class="text-blue-600 text-sm" @click="download('resume',      e.resume, e.cvLanguage, e.company, e.position)">CV PDF</button>
-          <button class="text-blue-600 text-sm" @click="download('coverLetter', e.coverLetter, e.cvLanguage, e.company, e.position)">CL PDF</button>
-          <button class="text-emerald-700 text-sm" @click="openEditor(e._id)">Edit</button>
-          <button class="text-red-600  text-sm" @click="remove(e._id)">Delete</button>
-        </div>
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-sm font-semibold text-slate-900">Generation Status</h2>
+        <p class="text-xs text-slate-500">Profile and contract readiness</p>
       </div>
-      <details class="mt-2">
-        <summary class="cursor-pointer text-blue-700">Show documents</summary>
-        <h4 class="font-semibold mt-2">Resume</h4>
-        <pre class="bg-gray-50 p-2 whitespace-pre-wrap text-sm">{{ e.resume }}</pre>
-        <h4 class="font-semibold mt-2">Cover Letter</h4>
-        <pre class="bg-gray-50 p-2 whitespace-pre-wrap text-sm">{{ e.coverLetter }}</pre>
-      </details>
+      <p v-if="debugSchemaVersion" class="text-xs text-slate-500">
+        schemaVersion: {{ debugSchemaVersion }}
+      </p>
     </div>
-  </div>
+    <div class="mt-3 grid gap-3 md:grid-cols-2">
+      <div class="rounded-lg border p-3" :class="profileCompletion && profileCompletion.percent >= minimumRequiredCompletion ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'">
+        <p class="text-xs uppercase tracking-wide text-slate-500">Profile Completion</p>
+        <p class="text-sm font-semibold text-slate-800">
+          {{ profileCompletion ? `${profileCompletion.percent}%` : 'Not loaded' }}
+          <span class="font-normal"> (minimum {{ minimumRequiredCompletion }}%)</span>
+        </p>
+      </div>
+      <div class="rounded-lg border p-3" :class="jdLength >= minimumJobDescriptionLength ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'">
+        <p class="text-xs uppercase tracking-wide text-slate-500">Job Description</p>
+        <p class="text-sm font-semibold text-slate-800">
+          {{ jdLength }} / {{ minimumJobDescriptionLength }} characters
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <h2 class="text-sm font-semibold text-slate-900">Job Target</h2>
+    <div class="mt-3 grid gap-3 md:grid-cols-2">
+      <div>
+        <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Company</label>
+        <input v-model="company" placeholder="Company" class="input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Position</label>
+        <input v-model="position" placeholder="Position" class="input">
+      </div>
+    </div>
+    <div class="mt-3 md:max-w-xs">
+      <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Language</label>
+      <select v-model="outputLanguage" class="input mb-0">
+        <option>English</option>
+        <option>Spanish</option>
+        <option>French</option>
+      </select>
+    </div>
+
+    <div class="mt-5">
+      <div class="mb-1 flex items-center justify-between gap-2">
+        <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Job Description</label>
+        <span class="text-xs font-medium" :class="jdLength >= minimumJobDescriptionLength ? 'text-emerald-700' : 'text-amber-700'">
+          {{ jdLength }} / {{ minimumJobDescriptionLength }}
+        </span>
+      </div>
+      <textarea v-model="jd" placeholder="Paste the job description" class="textarea h-44 mb-0"/>
+    </div>
+
+    <div class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+      <h2 class="text-sm font-semibold text-slate-900">Actions</h2>
+      <p class="mt-1 text-xs text-slate-500">Generate and export current results.</p>
+      <button class="btn mt-4 inline-flex w-full items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed" :disabled="isGenerating" @click="generate">
+        <svg v-if="isGenerating" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+          <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+        </svg>
+        <span>{{ isGenerating ? 'Generating...' : 'Generate' }}</span>
+      </button>
+      <div v-if="hasGeneratedResult" class="mt-3 grid gap-2 sm:grid-cols-2">
+        <button class="action-btn action-primary" @click="download('resume', result.resume)">CV PDF</button>
+        <button class="action-btn action-primary" @click="download('coverLetter', result.coverLetter)">CL PDF</button>
+      </div>
+    </div>
+  </section>
+
+  <section v-if="hasGeneratedResult" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div class="mb-3 flex items-center justify-between gap-2">
+      <h3 class="text-base font-semibold text-slate-900">Latest Generated Result</h3>
+      <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Ready</span>
+    </div>
+    <div class="space-y-4">
+      <article class="rounded-lg border border-slate-200 p-3">
+        <h4 class="text-sm font-semibold text-slate-900">{{ result.resume.personalInformation?.name || 'Resume Preview' }}</h4>
+        <p class="mt-1 text-xs text-slate-600">{{ getContactSummary(result.resume) || 'No contact information available.' }}</p>
+        <p class="mt-2 text-sm text-slate-700">{{ result.resume.professionalHeadline || '-' }}</p>
+        <p class="mt-2 text-sm text-slate-700">{{ result.resume.summary || '-' }}</p>
+
+        <div v-if="result.resume.skills && Object.keys(result.resume.skills).length" class="mt-3 space-y-1">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Skills</p>
+          <p
+            v-for="[category, skills] in Object.entries(result.resume.skills)"
+            :key="`result-skills-${category}`"
+            class="text-sm text-slate-700"
+          >
+            <span class="font-medium text-slate-900">{{ category }}:</span>
+            {{ Array.isArray(skills) ? skills.join(', ') : '' }}
+          </p>
+        </div>
+
+        <div v-if="Array.isArray(result.resume.professionalExperience) && result.resume.professionalExperience.length" class="mt-3 space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Professional Experience</p>
+          <div
+            v-for="(exp, idx) in result.resume.professionalExperience"
+            :key="`result-professional-${idx}`"
+            class="rounded-md border border-slate-200 p-2"
+          >
+            <p class="text-sm font-medium text-slate-900">{{ exp.title || '-' }}</p>
+            <p class="text-xs text-slate-600">{{ exp.company || '-' }} | {{ exp.location || '-' }}</p>
+            <p class="text-xs text-slate-500">{{ exp.startDate || '-' }} - {{ exp.endDate || '-' }}</p>
+            <ul v-if="Array.isArray(exp.responsibilities) && exp.responsibilities.length" class="mt-1 list-disc pl-5 text-sm text-slate-700">
+              <li v-for="(r, rIdx) in exp.responsibilities" :key="`result-professional-${idx}-r-${rIdx}`">{{ r }}</li>
+            </ul>
+            <p v-if="Array.isArray(exp.technologies) && exp.technologies.length" class="mt-1 text-xs text-slate-600">
+              <span class="font-medium text-slate-800">Technologies:</span> {{ exp.technologies.join(', ') }}
+            </p>
+          </div>
+        </div>
+
+        <div v-if="Array.isArray(result.resume.additionalExperience) && result.resume.additionalExperience.length" class="mt-3 space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Additional Experience</p>
+          <div
+            v-for="(exp, idx) in result.resume.additionalExperience"
+            :key="`result-additional-${idx}`"
+            class="rounded-md border border-slate-200 p-2"
+          >
+            <p class="text-sm font-medium text-slate-900">{{ exp.title || '-' }}</p>
+            <p class="text-xs text-slate-600">{{ exp.company || '-' }} | {{ exp.location || '-' }}</p>
+            <p class="text-xs text-slate-500">{{ exp.startDate || '-' }} - {{ exp.endDate || '-' }}</p>
+            <ul v-if="Array.isArray(exp.responsibilities) && exp.responsibilities.length" class="mt-1 list-disc pl-5 text-sm text-slate-700">
+              <li v-for="(r, rIdx) in exp.responsibilities" :key="`result-additional-${idx}-r-${rIdx}`">{{ r }}</li>
+            </ul>
+            <p v-if="Array.isArray(exp.technologies) && exp.technologies.length" class="mt-1 text-xs text-slate-600">
+              <span class="font-medium text-slate-800">Technologies:</span> {{ exp.technologies.join(', ') }}
+            </p>
+          </div>
+        </div>
+
+        <div v-if="Array.isArray(result.resume.education) && result.resume.education.length" class="mt-3 space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Education</p>
+          <div
+            v-for="(ed, idx) in result.resume.education"
+            :key="`result-education-${idx}`"
+            class="rounded-md border border-slate-200 p-2"
+          >
+            <p class="text-sm font-medium text-slate-900">{{ ed.degree || '-' }}</p>
+            <p class="text-xs text-slate-600">{{ ed.institution || '-' }} | {{ ed.location || '-' }}</p>
+            <p class="text-xs text-slate-500">{{ ed.startDate || '-' }} - {{ ed.endDate || '-' }}</p>
+          </div>
+        </div>
+
+        <div v-if="Array.isArray(result.resume.awards) && result.resume.awards.length" class="mt-3">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Awards</p>
+          <ul class="mt-1 list-disc pl-5 text-sm text-slate-700">
+            <li v-for="(award, idx) in result.resume.awards" :key="`result-award-${idx}`">{{ award }}</li>
+          </ul>
+        </div>
+
+        <div v-if="Array.isArray(result.resume.languages) && result.resume.languages.length" class="mt-3">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Languages</p>
+          <ul class="mt-1 list-disc pl-5 text-sm text-slate-700">
+            <li v-for="(lang, idx) in result.resume.languages" :key="`result-language-${idx}`">{{ lang }}</li>
+          </ul>
+        </div>
+
+        <div v-if="Array.isArray(result.resume.projects) && result.resume.projects.length" class="mt-3 space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Projects</p>
+          <div
+            v-for="(project, idx) in result.resume.projects"
+            :key="`result-project-${idx}`"
+            class="rounded-md border border-slate-200 p-2"
+          >
+            <p class="text-sm font-medium text-slate-900">{{ project.name || '-' }}</p>
+            <ul v-if="Array.isArray(project.description) && project.description.length" class="mt-1 list-disc pl-5 text-sm text-slate-700">
+              <li v-for="(line, lIdx) in project.description" :key="`result-project-${idx}-line-${lIdx}`">{{ line }}</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+      <article class="rounded-lg border border-slate-200 p-3">
+        <h4 class="text-sm font-semibold text-slate-900">Cover Letter Preview</h4>
+        <p class="mt-1 text-xs text-slate-600">{{ result.coverLetter.date || '-' }}</p>
+        <p class="mt-1 text-sm text-slate-700">{{ result.coverLetter.recipient || '-' }}</p>
+        <p class="mt-2 whitespace-pre-wrap text-sm text-slate-700">{{ Array.isArray(result.coverLetter.body) ? result.coverLetter.body.join('\n\n') : '-' }}</p>
+        <p class="mt-2 text-sm text-slate-700">{{ result.coverLetter.closing || '-' }}</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div class="mb-3 flex items-center justify-between gap-2">
+      <h3 class="text-lg font-semibold text-slate-900">History ({{ entries.length }})</h3>
+      <span class="text-xs text-slate-500">Newest first</span>
+    </div>
+
+    <div v-if="isHistoryLoading" class="space-y-3">
+      <div v-for="n in 3" :key="`history-skeleton-${n}`" class="animate-pulse rounded-lg border border-slate-200 p-3">
+        <div class="h-4 w-1/2 rounded bg-slate-200"></div>
+        <div class="mt-2 h-3 w-1/3 rounded bg-slate-200"></div>
+        <div class="mt-3 h-8 rounded bg-slate-200"></div>
+      </div>
+    </div>
+
+    <div v-else-if="!entries.length" class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 text-center">
+      <p class="text-sm font-medium text-slate-700">No generated documents yet.</p>
+      <p class="mt-1 text-xs text-slate-500">Complete the form above and click Generate to create your first CV.</p>
+      <button class="btn mt-3" @click="scrollToGenerateForm">Go to Generate</button>
+    </div>
+
+    <div v-else class="space-y-3">
+      <article
+        v-for="e in entries"
+        :key="e._id"
+        class="rounded-lg border p-3 transition"
+        :class="generatedEntryId === e._id ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p class="text-sm font-semibold text-slate-900">{{ e.company }} | {{ e.position }}</p>
+            <p class="text-xs text-slate-500">{{ formatHistoryDate(e.createdAt) }}</p>
+            <span :class="getLanguageBadgeClass(e.cvLanguage)">{{ e.cvLanguage || 'English' }}</span>
+          </div>
+          <div class="grid w-full gap-2 sm:w-auto sm:grid-cols-4">
+            <button class="action-btn action-primary" @click="download('resume', e.resume, e.cvLanguage, e.company, e.position)">CV PDF</button>
+            <button class="action-btn action-primary" @click="download('coverLetter', e.coverLetter, e.cvLanguage, e.company, e.position)">CL PDF</button>
+            <button class="action-btn action-neutral" @click="openEditor(e._id)">Edit</button>
+            <button class="action-btn action-danger" @click="remove(e._id)">Delete</button>
+          </div>
+        </div>
+        <details class="mt-2">
+          <summary class="cursor-pointer text-xs font-medium text-blue-700">Show</summary>
+          <div class="mt-3 space-y-3">
+            <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
+              <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Resume</h4>
+              <pre class="plain-block">{{ formatResumePlainText(e.resume) }}</pre>
+            </div>
+            <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
+              <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cover Letter</h4>
+              <pre class="plain-block">{{ formatCoverLetterPlainText(e.coverLetter) }}</pre>
+            </div>
+          </div>
+        </details>
+      </article>
+    </div>
+  </section>
+
+  <transition name="fade">
+    <div v-if="showGenerateToast" class="generate-toast">Generated and saved to history.</div>
+  </transition>
 </div>
 </template>
 
 <style scoped>
-.input   { @apply w-full mb-2 p-2 border border-gray-300 rounded }
-.textarea{ @apply w-full mb-2 p-2 border border-gray-300 rounded }
-.btn     { @apply bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded transition }
+.input { @apply w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100; }
+.textarea { @apply w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100; }
+.btn { @apply rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700; }
+.action-btn { @apply rounded-lg border px-3 py-2 text-sm font-medium transition; min-width: 88px; }
+.action-primary { @apply border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100; }
+.action-neutral { @apply border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100; }
+.action-danger { @apply border-red-200 bg-red-50 text-red-700 hover:bg-red-100; }
+.lang-badge { @apply mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium; }
+.lang-en { @apply bg-blue-50 text-blue-700; }
+.lang-es { @apply bg-amber-50 text-amber-700; }
+.lang-fr { @apply bg-violet-50 text-violet-700; }
+.json-block { @apply mt-1 rounded-md bg-slate-50 p-2 text-xs text-slate-700 whitespace-pre-wrap; }
+.plain-block {
+  @apply mt-2 text-sm text-slate-700 whitespace-pre-wrap;
+  font-family: inherit;
+  margin: 0.5rem 0 0;
+}
+.generate-toast { @apply fixed right-4 top-20 z-50 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white shadow-lg; }
+.fade-enter-active, .fade-leave-active { transition: opacity .2s ease; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>
-
-
-
