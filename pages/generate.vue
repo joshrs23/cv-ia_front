@@ -671,10 +671,18 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
   let y=64
   const labels = getPdfLabels(language)
 
+  function sanitizePdfText(value){
+    return String(value ?? '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/[→⇒➜➤]/g, '->')
+      .replace(/[✓✔]/g, '-')
+      .replace(/…/g, '...')
+  }
+
   function addTextBlock(txt, font='Times', style='normal', size=11, indent=0){
     if (!txt) return y
     doc.setFont(font, style).setFontSize(size)
-    const lines = doc.splitTextToSize(String(txt), WRAP - indent)
+    const lines = doc.splitTextToSize(sanitizePdfText(txt), WRAP - indent)
     lines.forEach(l=>{
       if(y > H - 62){ doc.addPage(); y = 64 }
       doc.text(l, M+indent, y) 
@@ -693,12 +701,12 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
   if(docType==='resume'){
     // Name
     doc.setFont('Helvetica','bold').setFontSize(20)
-    doc.text(data.personalInformation?.name || "", M, y)
+    doc.text(sanitizePdfText(data.personalInformation?.name || ""), M, y)
     y+=24
 
     // Professional Headline
     doc.setFont('Helvetica','normal').setFontSize(14)
-    doc.text(data.professionalHeadline || "", M, y)
+    doc.text(sanitizePdfText(data.professionalHeadline || ""), M, y)
     y+=24
 
     // Contact in one line
