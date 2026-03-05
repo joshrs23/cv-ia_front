@@ -466,6 +466,11 @@ watch(profile, () => { scheduleAutoSave(); }, { deep: true });
       <div v-show="sectionOpen.contact" class="panel-body">
         <div class="form-grid">
           <div class="field">
+            <label for="name">Name</label>
+            <input id="name" v-model="profile.name" class="input" placeholder="Your full name" />
+            <small>This name is used in resume and cover letter.</small>
+          </div>
+          <div class="field">
             <label for="linkedin">LinkedIn</label>
             <input id="linkedin" v-model="profile.linkedin" class="input" placeholder="https://linkedin.com/in/your-profile" />
             <small>Public URL of your professional profile.</small>
