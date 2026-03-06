@@ -32,6 +32,9 @@ let confirmDialogResolver = null
 const ALLOWED_LANGUAGES = ['English', 'Spanish', 'French']
 const PDF_I18N = {
   English: {
+    email: 'Email',
+    phone: 'Phone',
+    location: 'Location',
     summary: 'Summary',
     skills: 'Skills',
     professionalExperience: 'Professional Experience',
@@ -46,6 +49,9 @@ const PDF_I18N = {
     sincerely: 'Sincerely'
   },
   Spanish: {
+    email: 'Correo',
+    phone: 'Telefono',
+    location: 'Ubicacion',
     summary: 'Resumen',
     skills: 'Habilidades',
     professionalExperience: 'Experiencia Profesional',
@@ -60,6 +66,9 @@ const PDF_I18N = {
     sincerely: 'Atentamente'
   },
   French: {
+    email: 'Courriel',
+    phone: 'Telephone',
+    location: 'Localisation',
     summary: 'Resume',
     skills: 'Competences',
     professionalExperience: 'Experience Professionnelle',
@@ -713,9 +722,9 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
     doc.setFont('Times','normal').setFontSize(11)
     const githubValue = String(data.personalInformation?.github || "").trim()
     const contact = [
-      `Email: ${data.personalInformation?.email || ""}`,
-      `Phone: ${data.personalInformation?.phone || ""}`,
-      `Location: ${data.personalInformation?.location || ""}`,
+      `${labels.email}: ${data.personalInformation?.email || ""}`,
+      `${labels.phone}: ${data.personalInformation?.phone || ""}`,
+      `${labels.location}: ${data.personalInformation?.location || ""}`,
       `LinkedIn: ${data.personalInformation?.linkedin || ""}`,
       ...(githubValue ? [`GitHub: ${githubValue}`] : [])
     ].filter(Boolean).join("   \u2022   ")
