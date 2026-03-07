@@ -1017,6 +1017,10 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
               <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cover Letter</h4>
               <pre class="plain-block">{{ formatCoverLetterPlainText(e.coverLetter) }}</pre>
             </div>
+            <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
+              <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Job Description</h4>
+              <pre class="plain-block">{{ e.jobDescription || '' }}</pre>
+            </div>
           </div>
         </details>
       </article>
