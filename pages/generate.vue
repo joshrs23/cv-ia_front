@@ -12,6 +12,7 @@ const company  = ref('')
 const position = ref('')
 const jd       = ref('')
 const outputLanguage = ref('English')
+const translateJobTitles = ref(false)
 //const result   = reactive({ resume:'', coverLetter:'' })
 const result   = reactive({ resume:{}, coverLetter:{} })
 const entries  = ref([])
@@ -425,7 +426,7 @@ async function generate () {
   debugSchemaVersion.value = ''
   try {
     const g = await $fetch(`${cfg.public.apiBase}/users/generate`,{
-      method:'POST', body:{ jobDescription: jd.value, outputLanguage: outputLanguage.value },
+      method:'POST', body:{ jobDescription: jd.value, outputLanguage: outputLanguage.value, translateJobTitles: translateJobTitles.value },
       headers:{ Authorization:`Bearer ${token}` }
     })
     if (!g.success) {
@@ -891,6 +892,15 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
         <option>Spanish</option>
         <option>French</option>
       </select>
+    </div>
+    <div class="mt-3">
+      <label class="inline-flex items-start gap-2 text-sm text-slate-700">
+        <input v-model="translateJobTitles" type="checkbox" class="mt-0.5">
+        <span>
+          Translate job titles to selected language
+          <span class="block text-xs text-slate-500">Company names stay unchanged.</span>
+        </span>
+      </label>
     </div>
 
     <div class="mt-5">
