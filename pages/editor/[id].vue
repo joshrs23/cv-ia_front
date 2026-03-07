@@ -86,6 +86,7 @@ const form = reactive({
 const skillDrafts = reactive({})
 const skillCategoryDraft = reactive({ value: '' })
 const techDrafts = reactive({})
+const responsibilityDrafts = reactive({})
 const fieldErrors = reactive({})
 const draftSnapshot = ref('')
 let autosaveTimer = null
@@ -308,6 +309,24 @@ function addTechChip(expIndex) {
   techDrafts[expIndex] = ''
 }
 
+function rebuildResponsibilitiesDrafts() {
+  Object.keys(responsibilityDrafts).forEach((key) => delete responsibilityDrafts[key])
+  const experiences = Array.isArray(form.resume.professionalExperience) ? form.resume.professionalExperience : []
+  experiences.forEach((exp, idx) => {
+    responsibilityDrafts[idx] = Array.isArray(exp?.responsibilities) ? exp.responsibilities.join('\n') : ''
+  })
+}
+
+function syncResponsibilitiesFromDraft(expIndex) {
+  const exp = form.resume.professionalExperience?.[expIndex]
+  if (!exp) return
+  const raw = String(responsibilityDrafts[expIndex] || '')
+  exp.responsibilities = raw
+    .split('\n')
+    .map((v) => v.trim())
+    .filter(Boolean)
+}
+
 async function removeTechChip(expIndex, chipIndex) {
   if (!(await askDeleteConfirmation())) return
   form.resume.professionalExperience[expIndex].technologies.splice(chipIndex, 1)
@@ -316,11 +335,13 @@ async function removeTechChip(expIndex, chipIndex) {
 function addItem(listName, factory) {
   if (!Array.isArray(form.resume[listName])) form.resume[listName] = []
   form.resume[listName].push(factory())
+  if (listName === 'professionalExperience') rebuildResponsibilitiesDrafts()
 }
 
 async function removeItem(listName, index, _label = 'item') {
   if (!(await askDeleteConfirmation())) return
   form.resume[listName].splice(index, 1)
+  if (listName === 'professionalExperience') rebuildResponsibilitiesDrafts()
 }
 
 function moveExperience(index, direction) {
@@ -330,6 +351,7 @@ function moveExperience(index, direction) {
   const current = list[index]
   list[index] = list[target]
   list[target] = current
+  rebuildResponsibilitiesDrafts()
 }
 
 function duplicateExperience(index) {
@@ -337,6 +359,7 @@ function duplicateExperience(index) {
   if (!list[index]) return
   const clone = JSON.parse(JSON.stringify(list[index]))
   list.splice(index + 1, 0, clone)
+  rebuildResponsibilitiesDrafts()
 }
 
 function addCoverParagraph() {
@@ -413,6 +436,7 @@ async function loadEntry() {
     Object.assign(form, normalizeEntry(r.entry))
     Object.keys(skillDrafts).forEach((key) => delete skillDrafts[key])
     Object.keys(form.resume.skills || {}).forEach((key) => { skillDrafts[key] = '' })
+    rebuildResponsibilitiesDrafts()
     markSavedState()
   } catch (err) {
     errorMessage.value = err?.data?.message || err?.message || 'Unable to load entry'
@@ -856,8 +880,8 @@ onUnmounted(() => {
               <label class="label">Responsibilities (one per line)</label>
               <textarea
                 class="textarea h-24"
-                :value="Array.isArray(exp.responsibilities) ? exp.responsibilities.join('\n') : ''"
-                @input="exp.responsibilities = $event.target.value.split('\n').map(v => v.trim()).filter(Boolean)"
+                v-model="responsibilityDrafts[idx]"
+                @input="syncResponsibilitiesFromDraft(idx)"
               />
               <label class="label">Technologies</label>
               <div class="chips-wrap">
