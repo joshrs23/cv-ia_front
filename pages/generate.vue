@@ -16,6 +16,7 @@ const translateJobTitles = ref(false)
 //const result   = reactive({ resume:'', coverLetter:'' })
 const result   = reactive({ resume:{}, coverLetter:{} })
 const entries  = ref([])
+const historySearch = ref('')
 const errorMessage = ref('')
 const successMessage = ref('')
 const debugSchemaVersion = ref('')
@@ -86,6 +87,18 @@ const PDF_I18N = {
 }
 
 const jdLength = computed(() => String(jd.value || '').trim().length)
+const filteredEntries = computed(() => {
+  const query = String(historySearch.value || '').trim().toLowerCase()
+  if (!query) return entries.value
+  return entries.value.filter((entry) => {
+    const companyText = String(entry?.company || '').toLowerCase()
+    const positionText = String(entry?.position || '').toLowerCase()
+    const languageText = String(entry?.cvLanguage || '').toLowerCase()
+    return companyText.includes(query)
+      || positionText.includes(query)
+      || languageText.includes(query)
+  })
+})
 const hasGeneratedResult = computed(() => {
   return validateResumeShape(result.resume) && validateCoverLetterShape(result.coverLetter)
 })
@@ -968,8 +981,19 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
 
   <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
     <div class="mb-3 flex items-center justify-between gap-2">
-      <h3 class="text-lg font-semibold text-slate-900">History ({{ entries.length }})</h3>
+      <h3 class="text-lg font-semibold text-slate-900">History ({{ filteredEntries.length }})</h3>
       <span class="text-xs text-slate-500">Newest first</span>
+    </div>
+    <div class="mb-3">
+      <label class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Filter history</label>
+      <input
+        v-model="historySearch"
+        class="input mb-0"
+        placeholder="Search by company, position, or language"
+      >
+      <p v-if="historySearch.trim()" class="mt-1 text-xs text-slate-500">
+        Showing {{ filteredEntries.length }} of {{ entries.length }} entries
+      </p>
     </div>
 
     <div v-if="isHistoryLoading" class="space-y-3">
@@ -985,10 +1009,14 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
       <p class="mt-1 text-xs text-slate-500">Complete the form above and click Generate to create your first CV.</p>
       <button class="btn mt-3" @click="scrollToGenerateForm">Go to Generate</button>
     </div>
+    <div v-else-if="!filteredEntries.length" class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 text-center">
+      <p class="text-sm font-medium text-slate-700">No matching results.</p>
+      <p class="mt-1 text-xs text-slate-500">Try another search term.</p>
+    </div>
 
     <div v-else class="space-y-3">
       <article
-        v-for="e in entries"
+        v-for="e in filteredEntries"
         :key="e._id"
         class="rounded-lg border p-3 transition"
         :class="generatedEntryId === e._id ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'"
