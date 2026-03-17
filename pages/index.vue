@@ -1,5 +1,9 @@
 <script setup lang="ts">
-if (process.client && localStorage.getItem('token')) navigateTo('/dashboard');
+const { initializeWebSession } = useSessionAuth();
+
+onMounted(async () => {
+  if (await initializeWebSession()) navigateTo('/dashboard');
+});
 </script>
 <template>
   <div class="text-center py-20">

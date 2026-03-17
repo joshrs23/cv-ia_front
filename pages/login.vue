@@ -1,20 +1,25 @@
 <script setup lang="ts">
-if (process.client && localStorage.getItem('token')) navigateTo('/dashboard');
 const form = reactive({ email:'', password:'' });
 const { $config } = useNuxtApp();
 const errorMessage = ref('');
 const showPassword = ref(false);
+const { initializeWebSession, setAccessToken } = useSessionAuth();
+
+onMounted(async () => {
+  if (await initializeWebSession()) navigateTo('/dashboard');
+});
 
 const login = async ()=> {
   errorMessage.value = '';
   try {
     const res:any = await $fetch(`${$config.public.apiBase}/users/login`, {
       method:'POST',
-      body:form
+      credentials: 'include',
+      body:{ ...form, clientType: 'web' }
     });
     if (res.success){
       if (!res.user?.cvLanguage) res.user.cvLanguage = 'English';
-      localStorage.setItem('token', res.token);
+      setAccessToken(res.accessToken || res.token || null);
       localStorage.setItem('user', JSON.stringify(res.user));
       navigateTo('/dashboard');
     } else {

@@ -4,7 +4,7 @@ import { validateGenerationResultContract } from '~/utils/generationResultValida
 
 const cfg = useRuntimeConfig()
 const route = useRoute()
-const token = process.client ? localStorage.getItem('token') : null
+const { authFetch, initializeWebSession } = useSessionAuth()
 const entryId = computed(() => String(route.params.id || ''))
 
 const loading = ref(true)
@@ -423,12 +423,10 @@ function markSavedState() {
 }
 
 async function loadEntry() {
-  if (!token) return navigateTo('/login')
+  if (!(await initializeWebSession())) return navigateTo('/login')
   loading.value = true
   try {
-    const r = await $fetch(`${cfg.public.apiBase}/entries/${entryId.value}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
+    const r = await authFetch(`${cfg.public.apiBase}/entries/${entryId.value}`)
     if (!r?.success || !r?.entry) {
       errorMessage.value = r?.message || 'Unable to load entry'
       return
@@ -481,9 +479,8 @@ async function save(options = {}) {
   saving.value = true
   saveState.value = 'saving'
   try {
-    const r = await $fetch(`${cfg.public.apiBase}/entries/update`, {
+    const r = await authFetch(`${cfg.public.apiBase}/entries/update`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
       body: getPayload()
     })
     if (!r?.success) {

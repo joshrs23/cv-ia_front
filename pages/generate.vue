@@ -4,8 +4,10 @@ import { validateGenerationResultContract } from '~/utils/generationResultValida
 
 /* Ã¢-â€Ã¢-Â 1. CONFIG + LOGIN REDIRECT Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
 const cfg   = useRuntimeConfig()
-const token = process.client ? localStorage.getItem('token') : null
-onMounted(() => { if (!token) navigateTo('/login') })   // evita SSR loop
+const { authFetch, initializeWebSession } = useSessionAuth()
+onMounted(async () => {
+  if (!(await initializeWebSession())) navigateTo('/login')
+})   // evita SSR loop
 
 /* Ã¢-â€Ã¢-Â 2. REACTIVE STATE  Ã¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-ÂÃ¢-Â */
 const company  = ref('')
@@ -170,9 +172,7 @@ onMounted(loadProfileCompletion)
 
 async function loadProfileCompletion () {
   try {
-    const r = await $fetch(`${cfg.public.apiBase}/users/me`, {
-      headers:{ Authorization:`Bearer ${token}` }
-    })
+    const r = await authFetch(`${cfg.public.apiBase}/users/me`)
     if (r?.success && r?.profileCompletion) {
       profileCompletion.value = r.profileCompletion
     }
@@ -183,9 +183,7 @@ async function loadProfileCompletion () {
 async function loadHistory () {
   isHistoryLoading.value = true
   try {
-    const r = await $fetch(`${cfg.public.apiBase}/entries/list`, {
-      headers:{ Authorization:`Bearer ${token}` }
-    })
+    const r = await authFetch(`${cfg.public.apiBase}/entries/list`)
     if (r.success) entries.value = r.entries
   } finally {
     isHistoryLoading.value = false
@@ -193,9 +191,8 @@ async function loadHistory () {
 }
 async function remove(id){
   if (!(await askDeleteConfirmation())) return
-  await $fetch(`${cfg.public.apiBase}/entries/delete`,{
-    method:'POST', body:{ id },
-    headers:{ Authorization:`Bearer ${token}` }
+  await authFetch(`${cfg.public.apiBase}/entries/delete`,{
+    method:'POST', body:{ id }
   })
   loadHistory()
 }
@@ -438,9 +435,8 @@ async function generate () {
   successMessage.value = ''
   debugSchemaVersion.value = ''
   try {
-    const g = await $fetch(`${cfg.public.apiBase}/users/generate`,{
-      method:'POST', body:{ jobDescription: jd.value, outputLanguage: outputLanguage.value, translateJobTitles: translateJobTitles.value },
-      headers:{ Authorization:`Bearer ${token}` }
+    const g = await authFetch(`${cfg.public.apiBase}/users/generate`,{
+      method:'POST', body:{ jobDescription: jd.value, outputLanguage: outputLanguage.value, translateJobTitles: translateJobTitles.value }
     })
     if (!g.success) {
       errorMessage.value = g.message || 'Failed to generate documents'
@@ -459,15 +455,14 @@ async function generate () {
     result.resume = g.resume
     result.coverLetter = g.coverLetter
 
-    const addEntryResponse = await $fetch(`${cfg.public.apiBase}/entries/add`,{
+    const addEntryResponse = await authFetch(`${cfg.public.apiBase}/entries/add`,{
       method:'POST',
       body:{
         company:company.value, position:position.value,
         jobDescription: jd.value,
         resume:g.resume, coverLetter:g.coverLetter,
         cvLanguage: outputLanguage.value
-      },
-      headers:{ Authorization:`Bearer ${token}` }
+      }
     })
     generatedEntryId.value = addEntryResponse?.entry?._id || ''
     showGenerateToast.value = true

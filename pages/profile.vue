@@ -2,6 +2,7 @@
 import { v4 as uuid } from 'uuid';
 
 const { $config } = useNuxtApp();
+const { authFetch, initializeWebSession } = useSessionAuth();
 
 const token = ref<string | null>(null);
 const isSaving = ref(false);
@@ -109,8 +110,8 @@ const persistProfile = async (opts?: { silent?: boolean; toastMessage?: string }
   if (!token.value) throw new Error('No active session');
   isSaving.value = true;
   try {
-    await $fetch(`${$config.public.apiBase}/users/update`, {
-      method: 'POST', body: profile, headers: { Authorization: `Bearer ${token.value}` }
+    await authFetch(`${$config.public.apiBase}/users/update`, {
+      method: 'POST', body: profile
     });
     if (process.client) {
       const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
@@ -140,7 +141,7 @@ const scheduleAutoSave = () => {
 
 const loadProfile = async () => {
   if (!token.value) return;
-  const res: any = await $fetch(`${$config.public.apiBase}/users/me`, { headers: { Authorization: `Bearer ${token.value}` } });
+  const res: any = await authFetch(`${$config.public.apiBase}/users/me`);
   if (!res.success) return navigateTo('/login');
   Object.assign(profile, res.user);
   if (!['English', 'Spanish', 'French'].includes(profile.cvLanguage)) {
@@ -339,8 +340,8 @@ const importCvFile = async () => {
   formData.append('cv', file);
   isImporting.value = true;
   try {
-    await $fetch(`${$config.public.apiBase}/users/import-cv`, {
-      method: 'POST', body: formData, headers: { Authorization: `Bearer ${token.value}` }
+    await authFetch(`${$config.public.apiBase}/users/import-cv`, {
+      method: 'POST', body: formData
     });
     await loadProfile();
     selectedCvFile.value = null;
@@ -395,7 +396,7 @@ const onProjectDrop = async (toIndex: number) => {
 
 onMounted(async () => {
   if (!process.client) return;
-  token.value = localStorage.getItem('token');
+  token.value = await initializeWebSession();
   if (!token.value) return navigateTo('/login');
   try { await loadProfile(); }
   catch (err: any) { apiError.value = err?.data?.message || err?.message || 'Could not load profile'; }

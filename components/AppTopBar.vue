@@ -1,35 +1,26 @@
 <script setup lang="ts">
 const route = useRoute();
-const hasSession = ref(false);
+const { getAccessToken, initializeWebSession, logoutWebSession } = useSessionAuth();
+const hasSession = computed(() => Boolean(getAccessToken()));
 const isMobileMenuOpen = ref(false);
 
-const syncSession = () => {
-  if (!process.client) return;
-  hasSession.value = Boolean(localStorage.getItem('token'));
-};
-
 const logout = async () => {
-  if (process.client) {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-  }
+  await logoutWebSession();
   isMobileMenuOpen.value = false;
-  hasSession.value = false;
   await navigateTo('/login');
 };
 
-onMounted(() => {
-  syncSession();
-  window.addEventListener('storage', syncSession);
+onMounted(async () => {
+  await initializeWebSession();
+  window.addEventListener('session-changed', initializeWebSession);
 });
 
 onBeforeUnmount(() => {
   if (!process.client) return;
-  window.removeEventListener('storage', syncSession);
+  window.removeEventListener('session-changed', initializeWebSession);
 });
 
 watch(() => route.fullPath, () => {
-  syncSession();
   isMobileMenuOpen.value = false;
 });
 </script>

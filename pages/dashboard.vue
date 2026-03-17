@@ -1,16 +1,14 @@
 <script setup lang="ts">
 const config = useRuntimeConfig();
 const user   = reactive<any>({});
-let token: string | null = null;
+const { authFetch, initializeWebSession } = useSessionAuth();
 
 onMounted(async () => {
   if (process.client) {
-    token = localStorage.getItem('token');
+    const token = await initializeWebSession();
     if (!token) return navigateTo('/login');
 
-    const res: any = await $fetch(`${config.public.apiBase}/users/me`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
+    const res: any = await authFetch(`${config.public.apiBase}/users/me`);
 
     if (!res.success) return navigateTo('/login');
     if (res.user.ftime) return navigateTo('/profile');
