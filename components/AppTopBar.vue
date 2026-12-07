@@ -12,12 +12,6 @@ const logout = async () => {
 
 onMounted(async () => {
   await initializeWebSession();
-  window.addEventListener('session-changed', initializeWebSession);
-});
-
-onBeforeUnmount(() => {
-  if (!process.client) return;
-  window.removeEventListener('session-changed', initializeWebSession);
 });
 
 watch(() => route.fullPath, () => {
