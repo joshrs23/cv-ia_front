@@ -4,6 +4,15 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-06-01',
   devtools: { enabled: true },
   modules: ['@nuxtjs/tailwindcss'],
+  nitro: {
+    devProxy: {
+      '/api': {
+        target: process.env.NUXT_DEV_API_TARGET || 'https://cv-ai-backend-3tfz6uw2da-uc.a.run.app/api',
+        changeOrigin: true,
+        headers: { origin: 'https://my-cv-ai.web.app' }
+      }
+    }
+  },
   runtimeConfig: {
     public: {
       apiBase: '/api',

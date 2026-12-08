@@ -13,7 +13,8 @@ help-front:
 	@echo "  generate-front  Generar el sitio estatico para Hosting"
 	@echo "  preview-front   Previsualizar la construccion de Nuxt"
 	@echo "  deploy-hosting  Generar y desplegar Firebase Hosting"
-	@echo "Variable opcional: FIREBASE_PROJECT_ID"
+	@echo "  dev-front usa el backend de produccion por defecto."
+	@echo "Variables opcionales: FIREBASE_PROJECT_ID, NUXT_DEV_API_TARGET"
 
 install-front:
 	cd "$(ROOT_DIR)/front" && npm ci
