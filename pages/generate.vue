@@ -19,6 +19,13 @@ const translateJobTitles = ref(false)
 const result   = reactive({ resume:{}, coverLetter:{} })
 const entries  = ref([])
 const historySearch = ref('')
+const historyPage = ref(0)
+const historyRequestedPage = ref(0)
+const historyCursors = ref([null])
+const nextHistoryCursor = ref(null)
+const historyError = ref('')
+let historyRequestId = 0
+let historySearchTimer = null
 const errorMessage = ref('')
 const successMessage = ref('')
 const debugSchemaVersion = ref('')
@@ -89,18 +96,6 @@ const PDF_I18N = {
 }
 
 const jdLength = computed(() => String(jd.value || '').trim().length)
-const filteredEntries = computed(() => {
-  const query = String(historySearch.value || '').trim().toLowerCase()
-  if (!query) return entries.value
-  return entries.value.filter((entry) => {
-    const companyText = String(entry?.company || '').toLowerCase()
-    const positionText = String(entry?.position || '').toLowerCase()
-    const languageText = String(entry?.cvLanguage || '').toLowerCase()
-    return companyText.includes(query)
-      || positionText.includes(query)
-      || languageText.includes(query)
-  })
-})
 const hasGeneratedResult = computed(() => {
   return validateResumeShape(result.resume) && validateCoverLetterShape(result.coverLetter)
 })
@@ -181,20 +176,66 @@ async function loadProfileCompletion () {
   }
 }
 async function loadHistory () {
+  historyCursors.value = [null]
+  historyPage.value = 0
+  return loadHistoryPage(0)
+}
+
+async function loadHistoryPage (page) {
+  const requestId = ++historyRequestId
+  historyRequestedPage.value = page
   isHistoryLoading.value = true
+  historyError.value = ''
   try {
-    const r = await authFetch(`${cfg.public.apiBase}/entries/list`)
-    if (r.success) entries.value = r.entries
+    const query = { limit: 10 }
+    if (historyCursors.value[page]) query.cursor = historyCursors.value[page]
+    if (historySearch.value.trim()) query.search = historySearch.value.trim()
+    const r = await authFetch(`${cfg.public.apiBase}/entries/list`, { query })
+    if (requestId !== historyRequestId) return
+    if (!r.success || !Array.isArray(r.entries)) throw new Error(r.message || 'Unable to load history')
+    if (!r.entries.length && page > 0) {
+      historyCursors.value = historyCursors.value.slice(0, page)
+      await loadHistoryPage(page - 1)
+      return
+    }
+    entries.value = r.entries
+    historyPage.value = page
+    nextHistoryCursor.value = r.nextCursor || null
+  } catch (err) {
+    if (requestId === historyRequestId) historyError.value = err?.data?.message || err?.message || 'Unable to load history'
   } finally {
-    isHistoryLoading.value = false
+    if (requestId === historyRequestId) isHistoryLoading.value = false
   }
 }
+
+function nextHistoryPage () {
+  if (!nextHistoryCursor.value || isHistoryLoading.value) return
+  const page = historyPage.value + 1
+  historyCursors.value = [...historyCursors.value.slice(0, page), nextHistoryCursor.value]
+  loadHistoryPage(page)
+}
+
+function previousHistoryPage () {
+  if (historyPage.value > 0 && !isHistoryLoading.value) loadHistoryPage(historyPage.value - 1)
+}
+
+watch(historySearch, () => {
+  historyRequestId += 1
+  isHistoryLoading.value = true
+  clearTimeout(historySearchTimer)
+  historySearchTimer = setTimeout(loadHistory, 350)
+})
+
+onBeforeUnmount(() => {
+  historyRequestId += 1
+  clearTimeout(historySearchTimer)
+})
 async function remove(id){
   if (!(await askDeleteConfirmation())) return
   await authFetch(`${cfg.public.apiBase}/entries/delete`,{
     method:'POST', body:{ id }
   })
-  loadHistory()
+  await loadHistoryPage(historyPage.value)
 }
 
 function askDeleteConfirmation(){
@@ -976,7 +1017,7 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
 
   <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
     <div class="mb-3 flex items-center justify-between gap-2">
-      <h3 class="text-lg font-semibold text-slate-900">History ({{ filteredEntries.length }})</h3>
+      <h3 class="text-lg font-semibold text-slate-900">History</h3>
       <span class="text-xs text-slate-500">Newest first</span>
     </div>
     <div class="mb-3">
@@ -986,9 +1027,6 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
         class="input mb-0"
         placeholder="Search by company, position, or language"
       >
-      <p v-if="historySearch.trim()" class="mt-1 text-xs text-slate-500">
-        Showing {{ filteredEntries.length }} of {{ entries.length }} entries
-      </p>
     </div>
 
     <div v-if="isHistoryLoading" class="space-y-3">
@@ -999,19 +1037,22 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
       </div>
     </div>
 
+    <div v-else-if="historyError" class="rounded-lg border border-red-200 bg-red-50 p-5 text-center">
+      <p class="text-sm text-red-700">{{ historyError }}</p>
+      <button class="action-btn action-neutral mt-3" @click="loadHistoryPage(historyRequestedPage)">Try again</button>
+    </div>
+    <div v-else-if="!entries.length && historySearch.trim()" class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 text-center">
+      <p class="text-sm font-medium text-slate-700">No matching results.</p>
+      <p class="mt-1 text-xs text-slate-500">Try another search term.</p>
+    </div>
     <div v-else-if="!entries.length" class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 text-center">
       <p class="text-sm font-medium text-slate-700">No generated documents yet.</p>
       <p class="mt-1 text-xs text-slate-500">Complete the form above and click Generate to create your first CV.</p>
       <button class="btn mt-3" @click="scrollToGenerateForm">Go to Generate</button>
     </div>
-    <div v-else-if="!filteredEntries.length" class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 text-center">
-      <p class="text-sm font-medium text-slate-700">No matching results.</p>
-      <p class="mt-1 text-xs text-slate-500">Try another search term.</p>
-    </div>
-
     <div v-else class="space-y-3">
       <article
-        v-for="e in filteredEntries"
+        v-for="e in entries"
         :key="e._id"
         class="rounded-lg border p-3 transition"
         :class="generatedEntryId === e._id ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'"
@@ -1047,6 +1088,11 @@ function makePdf(jsPDF, docType, data, language = 'English', fileCompany = 'cv',
           </div>
         </details>
       </article>
+    </div>
+    <div v-if="!historyError && (historyPage > 0 || nextHistoryCursor)" class="mt-4 flex items-center justify-between gap-3">
+      <button class="action-btn action-neutral" :disabled="historyPage === 0 || isHistoryLoading" @click="previousHistoryPage">Previous</button>
+      <span class="text-sm text-slate-600">Page {{ historyPage + 1 }}</span>
+      <button class="action-btn action-neutral" :disabled="!nextHistoryCursor || isHistoryLoading" @click="nextHistoryPage">Next</button>
     </div>
   </section>
 
